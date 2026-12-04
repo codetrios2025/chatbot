@@ -6,6 +6,7 @@ const FAQ = require("../models/FAQ");
 const crypto = require("crypto");
 const transporter = require("../config/mailer");
 const Enquiry = require("../models/Enquiry");
+const crawlJobs = new Map();
 // const {
 //   deduplicateFaqs,
 //   getJaccardSimilarity,
@@ -685,7 +686,7 @@ exports.scrapeAndTrainFromWebsiteold = async (req, res) => {
   }
 };
 
-exports.scrapeAndTrainFromWebsite = async (req, res) => {
+exports.scrapeAndTrainFromWebsite222 = async (req, res) => {
   try {
     const { id } = req.params;
     const { websiteUrl, maxPages = 5 } = req.body;
@@ -802,6 +803,293 @@ exports.scrapeAndTrainFromWebsite = async (req, res) => {
       error: error.message,
     });
   }
+};
+
+exports.scrapeAndTrainFromWebsite444 = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { websiteUrl, maxPages = 3 } = req.body;
+
+    if (!websiteUrl) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Website URL is required" });
+    }
+
+    const org = await Organization.findById(id);
+    if (!org) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Organization not found" });
+    }
+
+    // 1. Scrape landing page + up to 2 subpages in parallel (~15s max)
+    const scraper = new WebsiteScraper(
+      websiteUrl,
+      Math.min(Number(maxPages) || 3, 4),
+    );
+    await scraper.crawl(websiteUrl);
+
+    if (scraper.extractedArticles.length === 0) {
+      const detail =
+        scraper.errors && scraper.errors.length > 0
+          ? ` (${scraper.errors[0]})`
+          : "";
+      return res.status(422).json({
+        success: false,
+        message: `Could not access or extract content from the website.${detail}`,
+      });
+    }
+
+    // 2. Synthesize FAQs across all crawled pages IN PARALLEL (~8s max)
+    const llmPromises = scraper.extractedArticles
+      .map((article) => {
+        let textToAnalyze = "";
+        if (article.sections && article.sections.length > 0) {
+          textToAnalyze = article.sections
+            .map((s) => `${s.heading}:\n${s.content}`)
+            .join("\n\n");
+        }
+        if (textToAnalyze.length < 150 && article.fallbackText) {
+          textToAnalyze = article.fallbackText;
+        }
+
+        if (textToAnalyze && textToAnalyze.trim().length > 50) {
+          return generateFaqsFromText(article.title, textToAnalyze);
+        }
+        return null;
+      })
+      .filter(Boolean);
+
+    const llmResults = await Promise.allSettled(llmPromises);
+    const rawFaqs = [];
+    for (const result of llmResults) {
+      if (result.status === "fulfilled" && Array.isArray(result.value)) {
+        rawFaqs.push(...result.value);
+      }
+    }
+
+    if (rawFaqs.length === 0) {
+      return res.status(500).json({
+        success: false,
+        message: "No FAQ pairs could be synthesized.",
+      });
+    }
+
+    // 3. Deduplicate cross-page items against each other
+    const uniqueAcrossCrawl = deduplicateFaqs(rawFaqs, 0.65);
+
+    // 4. Filter out any items that already exist in this organization's database
+    const existingFaqs = await FAQ.find({ organizationId: org._id })
+      .select("question")
+      .lean();
+    const existingTokenSets = existingFaqs.map((f) => tokenize(f.question));
+
+    const finalDocsToInsert = [];
+    for (const item of uniqueAcrossCrawl) {
+      const itemTokens = tokenize(item.question);
+      const existsInDb = existingTokenSets.some(
+        (dbTokens) => getJaccardSimilarity(itemTokens, dbTokens) >= 0.65,
+      );
+
+      if (!existsInDb) {
+        finalDocsToInsert.push({
+          organizationId: org._id,
+          question: item.question.trim(),
+          answer: item.answer.trim(),
+          keywords: (item.keywords || []).map((k) => k.toLowerCase().trim()),
+        });
+      }
+    }
+
+    if (finalDocsToInsert.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message:
+          "Crawl completed, but all generated questions were already present in your knowledge base.",
+        count: 0,
+        data: [],
+      });
+    }
+
+    const inserted = await FAQ.insertMany(finalDocsToInsert);
+
+    return res.status(200).json({
+      success: true,
+      message: `Generated and saved ${inserted.length} unique FAQs from ${scraper.extractedArticles.length} page(s) (filtered ${rawFaqs.length - inserted.length} duplicates).`,
+      count: inserted.length,
+      data: inserted,
+    });
+  } catch (error) {
+    console.error("[Scrape Controller Error]:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to process website.",
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * @desc    Start full-website background crawl & FAQ synthesis
+ * @route   POST /api/v1/admin/organizations/:id/scrape
+ */
+exports.scrapeAndTrainFromWebsite = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { websiteUrl, maxPages = 15 } = req.body;
+
+    if (!websiteUrl) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Website URL is required" });
+    }
+
+    const org = await Organization.findById(id);
+    if (!org) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Organization not found" });
+    }
+
+    const jobId = `crawl_${id}_${Date.now()}`;
+    crawlJobs.set(jobId, {
+      status: "running",
+      stage: "Discovering & rendering website pages...",
+      pagesCrawled: 0,
+      savedCount: 0,
+      message: "",
+    });
+
+    // Respond immediately (< 100ms) so Hostinger never times out
+    res.status(202).json({
+      success: true,
+      jobId,
+      message: "Full website crawl started in background.",
+    });
+
+    // Execute full crawl + Gemini synthesis asynchronously
+    (async () => {
+      try {
+        const scraper = new WebsiteScraper(
+          websiteUrl,
+          maxPages,
+          ({ visited }) => {
+            const job = crawlJobs.get(jobId);
+            if (job) {
+              job.pagesCrawled = visited;
+              job.stage = `Crawled ${visited} page(s)...`;
+            }
+          },
+        );
+
+        await scraper.crawl(websiteUrl);
+
+        if (scraper.extractedArticles.length === 0) {
+          const detail = scraper.errors?.[0] ? ` (${scraper.errors[0]})` : "";
+          crawlJobs.set(jobId, {
+            status: "failed",
+            message: `Could not extract content from the website.${detail}`,
+          });
+          return;
+        }
+
+        const job = crawlJobs.get(jobId);
+        if (job) {
+          job.stage = `Generating FAQs with AI from ${scraper.extractedArticles.length} pages...`;
+        }
+
+        // Synthesize FAQs in batches of 3 pages at a time
+        const rawFaqs = [];
+        for (let i = 0; i < scraper.extractedArticles.length; i += 3) {
+          const slice = scraper.extractedArticles.slice(i, i + 3);
+          const results = await Promise.allSettled(
+            slice.map((article) => {
+              let text = article.sections?.length
+                ? article.sections
+                    .map((s) => `${s.heading}:\n${s.content}`)
+                    .join("\n\n")
+                : "";
+              if (text.length < 150 && article.fallbackText)
+                text = article.fallbackText;
+              return text.trim().length > 50
+                ? generateFaqsFromText(article.title, text)
+                : Promise.resolve([]);
+            }),
+          );
+
+          for (const r of results) {
+            if (r.status === "fulfilled" && Array.isArray(r.value)) {
+              rawFaqs.push(...r.value);
+            }
+          }
+        }
+
+        const uniqueAcrossCrawl = deduplicateFaqs(rawFaqs, 0.65);
+        const existingFaqs = await FAQ.find({ organizationId: org._id })
+          .select("question")
+          .lean();
+        const existingTokenSets = existingFaqs.map((f) => tokenize(f.question));
+
+        const finalDocsToInsert = [];
+        for (const item of uniqueAcrossCrawl) {
+          const itemTokens = tokenize(item.question);
+          const existsInDb = existingTokenSets.some(
+            (dbTokens) => getJaccardSimilarity(itemTokens, dbTokens) >= 0.65,
+          );
+          if (!existsInDb) {
+            finalDocsToInsert.push({
+              organizationId: org._id,
+              question: item.question.trim(),
+              answer: item.answer.trim(),
+              keywords: (item.keywords || []).map((k) =>
+                k.toLowerCase().trim(),
+              ),
+            });
+          }
+        }
+
+        const inserted = finalDocsToInsert.length
+          ? await FAQ.insertMany(finalDocsToInsert)
+          : [];
+
+        crawlJobs.set(jobId, {
+          status: "completed",
+          pagesCrawled: scraper.extractedArticles.length,
+          savedCount: inserted.length,
+          message: `Completed! Crawled ${scraper.extractedArticles.length} pages and saved ${inserted.length} unique FAQs.`,
+        });
+      } catch (err) {
+        crawlJobs.set(jobId, {
+          status: "failed",
+          message: err.message || "Background crawl failed.",
+        });
+      } finally {
+        // Clean up job state after 15 minutes
+        setTimeout(() => crawlJobs.delete(jobId), 15 * 60 * 1000);
+      }
+    })();
+  } catch (error) {
+    console.error("[Scrape Controller Error]:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * @desc    Poll background crawl job status
+ * @route   GET /api/v1/admin/organizations/:id/scrape-status/:jobId
+ */
+exports.getScrapeJobStatus = async (req, res) => {
+  const { jobId } = req.params;
+  const job = crawlJobs.get(jobId);
+
+  if (!job) {
+    return res
+      .status(404)
+      .json({ success: false, message: "Crawl job not found or expired." });
+  }
+
+  return res.status(200).json({ success: true, job });
 };
 
 exports.deleteOrganizationFAQ = async (req, res) => {

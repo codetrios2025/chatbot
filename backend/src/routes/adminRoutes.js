@@ -81,4 +81,9 @@ router.get(
   adminController.getOrganizationEnquiries,
 );
 
+router.get(
+  "/organizations/:id/scrape-status/:jobId",
+  adminController.getScrapeJobStatus,
+);
+
 module.exports = router;

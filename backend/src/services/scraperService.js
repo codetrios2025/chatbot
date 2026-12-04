@@ -4,9 +4,10 @@ const https = require("https");
 const { URL } = require("url");
 
 class WebsiteScraper {
-  constructor(baseUrl, maxPages = 10) {
+  constructor(baseUrl, maxPages = 15, onProgress = null) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
-    this.maxPages = maxPages;
+    this.maxPages = Number(maxPages) || 15;
+    this.onProgress = onProgress;
     this.visitedUrls = new Set();
     this.extractedArticles = [];
     this.errors = [];
@@ -65,9 +66,7 @@ class WebsiteScraper {
 
       while (nextElem.length && !nextElem.is("h1, h2, h3, h4") && steps < 6) {
         const text = nextElem.text().replace(/\s+/g, " ").trim();
-        if (text.length > 20) {
-          textContent += " " + text;
-        }
+        if (text.length > 20) textContent += " " + text;
         nextElem = nextElem.next();
         steps++;
       }
@@ -93,39 +92,18 @@ class WebsiteScraper {
       }
     });
 
-    const fallbackText = paragraphs.join("\n\n").slice(0, 8000);
-
     return {
       url: pageUrl,
       title: pageTitle,
       sections,
-      fallbackText,
+      fallbackText: paragraphs.join("\n\n").slice(0, 8000),
     };
   }
 
-  async fetchDirectHtml(targetUrl, httpsAgent) {
-    return await axios.get(targetUrl, {
-      httpsAgent,
-      maxRedirects: 5,
-      timeout: 12000,
-      decompress: true,
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "gzip, deflate",
-      },
-    });
-  }
-
-  // Renders JavaScript / React SPAs and bypasses Hostinger loopback or anti-bot blocks
   async fetchRenderedViaProxy(targetUrl) {
-    console.log(`[Crawler] Rendering JS/SPA via headless proxy: ${targetUrl}`);
     const readerUrl = `https://r.jina.ai/${targetUrl}`;
     const response = await axios.get(readerUrl, {
-      timeout: 25000,
+      timeout: 18000,
       headers: {
         Accept: "text/plain",
         "X-Return-Format": "markdown",
@@ -133,33 +111,26 @@ class WebsiteScraper {
     });
 
     const markdown = typeof response.data === "string" ? response.data : "";
-    if (!markdown || markdown.trim().length < 80) {
-      return null;
-    }
+    if (!markdown || markdown.trim().length < 80) return null;
 
-    // Extract Title from Jina Markdown header ("Title: ...")
     const titleMatch = markdown.match(/^Title:\s*(.+)$/m);
     const pageTitle = titleMatch ? titleMatch[1].trim() : targetUrl;
 
-    // Extract internal Markdown links: [Label](https://codetrios.com/about)
     const linkRegex = /\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g;
     const discoveredLinks = [];
     let match;
     while ((match = linkRegex.exec(markdown)) !== null) {
       const normalized = this.normalizeUrl(match[1]);
-      if (normalized) {
-        discoveredLinks.push(normalized);
-      }
+      if (normalized) discoveredLinks.push(normalized);
     }
 
-    // Strip Jina metadata headers and raw image URLs to keep clean content
     const cleanedContent = markdown
       .replace(/^Title:.*$/m, "")
       .replace(/^URL Source:.*$/m, "")
       .replace(/^Markdown Content:\s*/m, "")
       .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
       .trim()
-      .slice(0, 9000);
+      .slice(0, 8500);
 
     return {
       pageData: {
@@ -172,105 +143,129 @@ class WebsiteScraper {
     };
   }
 
+  async scrapeSingleUrl(targetUrl, httpsAgent) {
+    const normalized = this.normalizeUrl(targetUrl);
+    if (!normalized || this.visitedUrls.has(normalized)) return [];
+    this.visitedUrls.add(normalized);
+
+    const isValidAsset = (url) =>
+      !url.match(/\.(pdf|zip|jpg|jpeg|png|webp|svg|css|js|mp4|ico|doc|docx)$/i);
+
+    // 1. Try fast static HTML fetch
+    try {
+      const response = await axios.get(normalized, {
+        httpsAgent,
+        maxRedirects: 3,
+        timeout: 8000,
+        decompress: true,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml",
+          "Accept-Encoding": "gzip, deflate",
+        },
+      });
+
+      const contentType = response.headers["content-type"] || "";
+      if (
+        contentType.includes("text/html") &&
+        typeof response.data === "string"
+      ) {
+        const $ = cheerio.load(response.data);
+        const resolvedUrl = response.request?.res?.responseUrl || normalized;
+        const currentOrigin = new URL(resolvedUrl).origin;
+
+        const links = [];
+        $("a[href]").each((_, el) => {
+          const href = $(el).attr("href");
+          const link = href ? this.normalizeUrl(href, currentOrigin) : null;
+          if (link && isValidAsset(link)) {
+            links.push(link);
+          }
+        });
+
+        const pageData = this.parseHtmlContent($, resolvedUrl);
+        if (
+          pageData.sections.length > 0 ||
+          pageData.fallbackText.length > 150
+        ) {
+          this.extractedArticles.push(pageData);
+          return links;
+        }
+      }
+    } catch {
+      // Fall through to Jina JS renderer
+    }
+
+    // 2. Fallback to Headless JS Renderer
+    try {
+      const rendered = await this.fetchRenderedViaProxy(normalized);
+      if (rendered && rendered.pageData.fallbackText.length > 80) {
+        this.extractedArticles.push(rendered.pageData);
+        return rendered.discoveredLinks.filter(isValidAsset);
+      }
+    } catch (proxyErr) {
+      this.errors.push(`${normalized}: ${proxyErr.message}`);
+    }
+
+    return [];
+  }
+
   async crawl(startUrl) {
-    const queue = [startUrl];
     const httpsAgent = new https.Agent({ rejectUnauthorized: false });
+    const queue = [startUrl];
+
+    // Queue www variant as backup if apex domain was provided
+    try {
+      const u = new URL(startUrl);
+      if (!u.hostname.startsWith("www.")) {
+        queue.push(
+          `${u.protocol}//www.${u.hostname}${u.pathname}`.replace(/\/+$/, ""),
+        );
+      }
+    } catch {
+      // Ignore invalid URL parse
+    }
 
     while (queue.length > 0 && this.visitedUrls.size < this.maxPages) {
-      const currentUrl = queue.shift();
-      const normalizedCurrent = this.normalizeUrl(currentUrl);
-
-      if (!normalizedCurrent || this.visitedUrls.has(normalizedCurrent)) {
-        continue;
+      // Process in parallel batches of 3 pages at a time
+      const batch = [];
+      while (
+        batch.length < 3 &&
+        queue.length > 0 &&
+        this.visitedUrls.size + batch.length < this.maxPages
+      ) {
+        const nextUrl = this.normalizeUrl(queue.shift());
+        if (
+          nextUrl &&
+          !this.visitedUrls.has(nextUrl) &&
+          !batch.includes(nextUrl)
+        ) {
+          batch.push(nextUrl);
+        }
       }
 
-      this.visitedUrls.add(normalizedCurrent);
-      let extracted = false;
+      if (batch.length === 0) break;
 
-      // 1. Try fast static HTML crawl first
-      try {
-        console.log(`[Crawler] Fetching: ${normalizedCurrent}`);
-        const response = await this.fetchDirectHtml(
-          normalizedCurrent,
-          httpsAgent,
-        );
-        const contentType = response.headers["content-type"] || "";
+      const results = await Promise.allSettled(
+        batch.map((url) => this.scrapeSingleUrl(url, httpsAgent)),
+      );
 
-        if (
-          contentType.includes("text/html") &&
-          typeof response.data === "string"
-        ) {
-          const $ = cheerio.load(response.data);
-          const resolvedUrl =
-            response.request?.res?.responseUrl || normalizedCurrent;
-          const currentOrigin = new URL(resolvedUrl).origin;
-
-          // Collect static links
-          $("a[href]").each((_, el) => {
-            const href = $(el).attr("href");
-            if (!href) return;
-            const link = this.normalizeUrl(href, currentOrigin);
-            if (
-              link &&
-              !this.visitedUrls.has(link) &&
-              !queue.includes(link) &&
-              !link.match(
-                /\.(pdf|zip|jpg|jpeg|png|webp|svg|css|js|mp4|ico|doc|docx)$/i,
-              )
-            ) {
+      for (const res of results) {
+        if (res.status === "fulfilled" && Array.isArray(res.value)) {
+          for (const link of res.value) {
+            if (!this.visitedUrls.has(link) && !queue.includes(link)) {
               queue.push(link);
             }
-          });
-
-          const pageData = this.parseHtmlContent($, resolvedUrl);
-
-          // Only accept direct HTML if it contains real body copy (not an empty React shell)
-          if (
-            pageData.sections.length > 0 ||
-            pageData.fallbackText.length > 150
-          ) {
-            this.extractedArticles.push(pageData);
-            extracted = true;
           }
         }
-      } catch (err) {
-        const reason = err.response
-          ? `HTTP ${err.response.status}`
-          : err.code || err.message;
-        console.warn(
-          `[Crawler] Direct fetch skipped (${reason}), trying JS renderer...`,
-        );
       }
 
-      // 2. Fallback to Headless JS Renderer if direct fetch was blocked or returned an empty SPA
-      if (!extracted) {
-        try {
-          const rendered = await this.fetchRenderedViaProxy(normalizedCurrent);
-          if (rendered && rendered.pageData.fallbackText.length > 80) {
-            this.extractedArticles.push(rendered.pageData);
-            for (const link of rendered.discoveredLinks) {
-              if (
-                !this.visitedUrls.has(link) &&
-                !queue.includes(link) &&
-                !link.match(
-                  /\.(pdf|zip|jpg|jpeg|png|webp|svg|css|js|mp4|ico|doc|docx)$/i,
-                )
-              ) {
-                queue.push(link);
-              }
-            }
-          } else {
-            this.errors.push(
-              `No readable text rendered for ${normalizedCurrent}`,
-            );
-          }
-        } catch (proxyErr) {
-          console.warn(
-            `[Crawler Proxy Warning] Failed on ${normalizedCurrent}:`,
-            proxyErr.message,
-          );
-          this.errors.push(`${normalizedCurrent}: ${proxyErr.message}`);
-        }
+      if (this.onProgress) {
+        this.onProgress({
+          visited: this.visitedUrls.size,
+          extracted: this.extractedArticles.length,
+        });
       }
     }
   }

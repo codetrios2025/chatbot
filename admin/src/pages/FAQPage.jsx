@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   Check,
   Star,
   AlertCircle,
+  CheckCircle2,
   FileDown,
 } from "lucide-react";
 import { adminApi } from "../api/client";
@@ -29,6 +30,15 @@ export default function FAQPage() {
   const [faqs, setFaqs] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Toast Notification State
+  const [toast, setToast] = useState(null); // { type: 'success' | 'error', message: '' }
+  const showToast = (type, message) => {
+    setToast({ type, message });
+    setTimeout(() => {
+      setToast(null);
+    }, 4000);
+  };
+
   // Search & Pagination
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -40,9 +50,11 @@ export default function FAQPage() {
   const [keywords, setKeywords] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Crawler states
+  // Crawler & Background Polling states
   const [scrapeUrl, setScrapeUrl] = useState("");
   const [isScraping, setIsScraping] = useState(false);
+  const [crawlStage, setCrawlStage] = useState("");
+  const pollIntervalRef = useRef(null);
 
   // Edit Modal states
   const [editingFaq, setEditingFaq] = useState(null);
@@ -50,6 +62,10 @@ export default function FAQPage() {
   const [editAnswer, setEditAnswer] = useState("");
   const [editKeywords, setEditKeywords] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
+
+  const API_BASE =
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
+    "http://localhost:5000/api/v1";
 
   // Fetch Data
   const fetchData = async () => {
@@ -63,7 +79,7 @@ export default function FAQPage() {
       if (orgsRes.success) {
         const currentOrg = orgsRes.data.find((o) => o._id === orgId);
         setOrg(currentOrg || null);
-        if (currentOrg?.allowedDomains?.[0]) {
+        if (currentOrg?.allowedDomains?.[0] && !scrapeUrl) {
           setScrapeUrl(`https://${currentOrg.allowedDomains[0]}`);
         }
       }
@@ -73,6 +89,7 @@ export default function FAQPage() {
       }
     } catch (err) {
       console.error("Error loading data:", err);
+      showToast("error", "Failed to load organization knowledge base.");
     } finally {
       setLoading(false);
     }
@@ -80,6 +97,11 @@ export default function FAQPage() {
 
   useEffect(() => {
     fetchData();
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
   }, [orgId]);
 
   // Open Edit Modal with selected FAQ data
@@ -109,14 +131,14 @@ export default function FAQPage() {
       });
 
       if (res.success) {
-        // Optimistically update item in local state
         setFaqs((prev) =>
           prev.map((f) => (f._id === editingFaq._id ? res.data : f)),
         );
         setEditingFaq(null);
+        showToast("success", "FAQ entry updated successfully!");
       }
     } catch (err) {
-      alert(err.message || "Failed to update FAQ");
+      showToast("error", err.message || "Failed to update FAQ.");
     } finally {
       setIsUpdating(false);
     }
@@ -146,26 +168,29 @@ export default function FAQPage() {
         setAnswer("");
         setKeywords("");
         setCurrentPage(1);
+        showToast("success", "Custom Q&A added to knowledge base!");
       }
     } catch (err) {
-      alert(err.message || "Failed to save FAQ");
+      showToast("error", err.message || "Failed to save FAQ.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Run AI Website Crawler
+  // Start Full-Website Background Crawl & Poll Status
   const handleScrape = async (e) => {
     e.preventDefault();
-    if (!scrapeUrl.trim()) return;
+    if (!scrapeUrl.trim() || isScraping) return;
 
     setIsScraping(true);
+    setCrawlStage("Starting full-site crawl...");
+
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+    }
+
     try {
       const token = localStorage.getItem("adminToken");
-      const API_BASE =
-        (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-        "http://localhost:5000/api/v1";
-
       const res = await fetch(
         `${API_BASE}/admin/organizations/${orgId}/scrape`,
         {
@@ -174,21 +199,74 @@ export default function FAQPage() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ websiteUrl: scrapeUrl, maxPages: 4 }),
+          body: JSON.stringify({ websiteUrl: scrapeUrl.trim(), maxPages: 15 }),
         },
       );
       const data = await res.json();
 
-      if (data.success) {
-        alert(data.message || "Auto-crawl finished successfully!");
-        fetchData();
-      } else {
-        alert(data.message || "Scraping failed");
+      // Handle synchronous fallback response if backend returns immediate completion
+      if (data.success && !data.jobId) {
+        showToast(
+          "success",
+          data.message || "Auto-crawl finished successfully!",
+        );
+        await fetchData();
+        setIsScraping(false);
+        setCrawlStage("");
+        return;
       }
+
+      if (!data.success || !data.jobId) {
+        showToast("error", data.message || "Failed to start website crawl.");
+        setIsScraping(false);
+        setCrawlStage("");
+        return;
+      }
+
+      // Poll background job progress every 3 seconds
+      const jobId = data.jobId;
+      pollIntervalRef.current = setInterval(async () => {
+        try {
+          const statusRes = await fetch(
+            `${API_BASE}/admin/organizations/${orgId}/scrape-status/${jobId}`,
+            {
+              headers: { Authorization: `Bearer ${token}` },
+            },
+          );
+          const statusData = await statusRes.json();
+
+          if (!statusData.success || !statusData.job) {
+            clearInterval(pollIntervalRef.current);
+            setIsScraping(false);
+            setCrawlStage("");
+            showToast("error", statusData.message || "Crawl job lost.");
+            return;
+          }
+
+          const { status, stage, message } = statusData.job;
+
+          if (status === "running") {
+            setCrawlStage(stage || "Crawling & synthesizing...");
+          } else if (status === "completed") {
+            clearInterval(pollIntervalRef.current);
+            setIsScraping(false);
+            setCrawlStage("");
+            showToast("success", message || "Website crawl completed!");
+            await fetchData();
+          } else if (status === "failed") {
+            clearInterval(pollIntervalRef.current);
+            setIsScraping(false);
+            setCrawlStage("");
+            showToast("error", message || "Website crawl failed.");
+          }
+        } catch {
+          // Ignore transient network blips during polling
+        }
+      }, 3000);
     } catch {
-      alert("Network error while scraping");
-    } finally {
+      showToast("error", "Network error while starting crawler.");
       setIsScraping(false);
+      setCrawlStage("");
     }
   };
 
@@ -197,18 +275,15 @@ export default function FAQPage() {
     if (!window.confirm("Delete this FAQ from the knowledge base?")) return;
     try {
       const token = localStorage.getItem("adminToken");
-      const API_BASE =
-        (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-        "http://localhost:5000/api/v1";
-
       await fetch(`${API_BASE}/admin/organizations/${orgId}/faqs/${faqId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
 
       setFaqs((prev) => prev.filter((f) => f._id !== faqId));
+      showToast("success", "FAQ deleted from knowledge base.");
     } catch {
-      alert("Failed to delete item");
+      showToast("error", "Failed to delete FAQ item.");
     }
   };
 
@@ -234,10 +309,6 @@ export default function FAQPage() {
   const handleToggleChip = async (faqId) => {
     try {
       const token = localStorage.getItem("adminToken");
-      const API_BASE =
-        (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-        "http://localhost:5000/api/v1";
-
       const res = await fetch(
         `${API_BASE}/admin/organizations/${orgId}/faqs/${faqId}/toggle-chip`,
         {
@@ -253,18 +324,19 @@ export default function FAQPage() {
             f._id === faqId ? { ...f, isDefaultChip: !f.isDefaultChip } : f,
           ),
         );
+        showToast("success", data.message || "Quick chip updated.");
       }
-    } catch (err) {
-      alert("Failed to update chip status");
+    } catch {
+      showToast("error", "Failed to update chip status.");
     }
   };
+
   const exportFaqsToDoc = (orgName = "Organisation", faqList = []) => {
     if (!faqList || faqList.length === 0) {
-      alert("No FAQ entries to export.");
+      showToast("error", "No FAQ entries available to export.");
       return;
     }
 
-    // Build clean HTML formatted specifically for Microsoft Word
     const itemsHtml = faqList
       .map(
         (item, idx) => `
@@ -308,7 +380,6 @@ export default function FAQPage() {
      </html>
    `;
 
-    // Create Word Document blob with official Word MIME type
     const blob = new Blob(["\ufeff", docContent], {
       type: "application/msword;charset=utf-8",
     });
@@ -324,9 +395,37 @@ export default function FAQPage() {
 
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    showToast("success", `Exported ${faqList.length} FAQs to Word document.`);
   };
+
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-12">
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-12 relative">
+      {/* Non-Blocking Toast Notification */}
+      {toast && (
+        <div className="fixed top-5 right-5 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
+          <div
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${
+              toast.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-rose-50 border-rose-200 text-rose-800"
+            }`}
+          >
+            {toast.type === "success" ? (
+              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle size={16} className="text-rose-600 shrink-0" />
+            )}
+            <span>{toast.message}</span>
+            <button
+              onClick={() => setToast(null)}
+              className="ml-2 text-slate-400 hover:text-slate-600"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top Header */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -350,9 +449,13 @@ export default function FAQPage() {
             </div>
           </div>
 
-          <div className="text-xs text-slate-500 font-medium">
-            Total Trained Q&As:
-            <span className="text-slate-900 font-bold px-2">{faqs.length}</span>
+          <div className="text-xs text-slate-500 font-medium flex items-center gap-2">
+            <span>
+              Total Trained Q&As:
+              <span className="text-slate-900 font-bold px-2">
+                {faqs.length}
+              </span>
+            </span>
             <button
               onClick={() => exportFaqsToDoc(org?.name, faqs)}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition shadow-xs"
@@ -388,16 +491,17 @@ export default function FAQPage() {
                   <input
                     type="url"
                     required
+                    disabled={isScraping}
                     placeholder="https://yourwebsite.com"
                     value={scrapeUrl}
                     onChange={(e) => setScrapeUrl(e.target.value)}
-                    className="w-full text-xs bg-transparent outline-none text-slate-800"
+                    className="w-full text-xs bg-transparent outline-none text-slate-800 disabled:opacity-60"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={isScraping}
-                  className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-xs py-2.5 rounded-xl shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-xs py-2.5 rounded-xl shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {isScraping ? (
                     <Loader2 size={14} className="animate-spin" />
@@ -406,7 +510,7 @@ export default function FAQPage() {
                   )}
                   <span>
                     {isScraping
-                      ? "Crawling & Synthesizing..."
+                      ? crawlStage || "Crawling & Synthesizing..."
                       : "Start Auto-Train"}
                   </span>
                 </button>
@@ -535,7 +639,7 @@ export default function FAQPage() {
                         <h3 className="text-xs font-bold text-slate-900 leading-snug">
                           Q: {item.question}
                         </h3>
-                        {/* Action Icons: Edit Pencil & Delete Trash */}
+                        {/* Action Icons: Star, Edit Pencil & Delete Trash */}
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={() => handleToggleChip(item._id)}
