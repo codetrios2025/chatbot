@@ -4,7 +4,7 @@ const https = require("https");
 const { URL } = require("url");
 
 class WebsiteScraper {
-  constructor(baseUrl, maxPages = 5) {
+  constructor(baseUrl, maxPages = 15) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.maxPages = maxPages;
     this.visitedUrls = new Set();
