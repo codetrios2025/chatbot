@@ -577,7 +577,7 @@ exports.scrapeAndTrainFromWebsitewithDuplicate = async (req, res) => {
   }
 };
 
-exports.scrapeAndTrainFromWebsite = async (req, res) => {
+exports.scrapeAndTrainFromWebsiteold = async (req, res) => {
   try {
     const { id } = req.params;
     const { websiteUrl, maxPages = 5 } = req.body;
@@ -684,6 +684,126 @@ exports.scrapeAndTrainFromWebsite = async (req, res) => {
     });
   }
 };
+
+exports.scrapeAndTrainFromWebsite = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { websiteUrl, maxPages = 5 } = req.body;
+
+    if (!websiteUrl) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Website URL is required" });
+    }
+
+    const org = await Organization.findById(id);
+    if (!org) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Organization not found" });
+    }
+
+    // 1. Scrape internal pages (static HTML + headless JS/SPA fallback)
+    const scraper = new WebsiteScraper(websiteUrl, maxPages);
+    await scraper.crawl(websiteUrl);
+
+    if (scraper.extractedArticles.length === 0) {
+      const detail =
+        scraper.errors && scraper.errors.length > 0
+          ? ` (${scraper.errors[0]})`
+          : "";
+      return res.status(422).json({
+        success: false,
+        message: `Could not access or extract content from the website.${detail}`,
+      });
+    }
+
+    // 2. Synthesize FAQs across all crawled pages
+    const rawFaqs = [];
+    for (const article of scraper.extractedArticles) {
+      let textToAnalyze = "";
+
+      if (article.sections && article.sections.length > 0) {
+        textToAnalyze = article.sections
+          .map((s) => `${s.heading}:\n${s.content}`)
+          .join("\n\n");
+      }
+
+      // Use fallbackText if structured sections are sparse or empty (such as Jina Markdown output)
+      if (textToAnalyze.length < 150 && article.fallbackText) {
+        textToAnalyze = article.fallbackText;
+      }
+
+      if (textToAnalyze && textToAnalyze.trim().length > 50) {
+        const pageFaqs = await generateFaqsFromText(
+          article.title,
+          textToAnalyze,
+        );
+        rawFaqs.push(...pageFaqs);
+      }
+    }
+
+    if (rawFaqs.length === 0) {
+      return res.status(500).json({
+        success: false,
+        message: "No FAQ pairs could be synthesized.",
+      });
+    }
+
+    // 3. Step A: Deduplicate cross-page items against each other
+    const uniqueAcrossCrawl = deduplicateFaqs(rawFaqs, 0.65);
+
+    // 4. Step B: Filter out any items that already exist in this organization's database
+    const existingFaqs = await FAQ.find({ organizationId: org._id })
+      .select("question")
+      .lean();
+    const existingTokenSets = existingFaqs.map((f) => tokenize(f.question));
+
+    const finalDocsToInsert = [];
+    for (const item of uniqueAcrossCrawl) {
+      const itemTokens = tokenize(item.question);
+      const existsInDb = existingTokenSets.some(
+        (dbTokens) => getJaccardSimilarity(itemTokens, dbTokens) >= 0.65,
+      );
+
+      if (!existsInDb) {
+        finalDocsToInsert.push({
+          organizationId: org._id,
+          question: item.question.trim(),
+          answer: item.answer.trim(),
+          keywords: (item.keywords || []).map((k) => k.toLowerCase().trim()),
+        });
+      }
+    }
+
+    if (finalDocsToInsert.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message:
+          "Crawl completed, but all generated questions were already present in your knowledge base.",
+        count: 0,
+        data: [],
+      });
+    }
+
+    const inserted = await FAQ.insertMany(finalDocsToInsert);
+
+    return res.status(200).json({
+      success: true,
+      message: `Generated and saved ${inserted.length} unique FAQs (filtered out ${rawFaqs.length - inserted.length} duplicates).`,
+      count: inserted.length,
+      data: inserted,
+    });
+  } catch (error) {
+    console.error("[Scrape Controller Error]:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to process website.",
+      error: error.message,
+    });
+  }
+};
+
 exports.deleteOrganizationFAQ = async (req, res) => {
   try {
     const { id, faqId } = req.params;
