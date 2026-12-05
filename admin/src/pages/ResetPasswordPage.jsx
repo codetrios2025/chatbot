@@ -56,8 +56,8 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200/80 p-8">
+    <div className="min-h-screen overflow-x-hidden bg-slate-100 flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200/80 p-4 sm:p-6 lg:p-8">
         <div className="flex flex-col items-center text-center mb-6">
           <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white mb-3">
             <Lock size={24} />

@@ -326,11 +326,11 @@ export default function FAQPage() {
     URL.revokeObjectURL(url);
   };
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-12">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 font-sans text-slate-900 pb-12">
       {/* Top Header */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 min-h-[4rem] py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => navigate("/")}
               className="p-2 hover:bg-slate-100 rounded-xl text-slate-500 transition-colors"
@@ -350,7 +350,7 @@ export default function FAQPage() {
             </div>
           </div>
 
-          <div className="text-xs text-slate-500 font-medium">
+          <div className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-2">
             Total Trained Q&As:
             <span className="text-slate-900 font-bold px-2">{faqs.length}</span>
             <button
@@ -365,7 +365,7 @@ export default function FAQPage() {
         </div>
       </div>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+      <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* LEFT COLUMN: Add New & Auto-Train Form */}
           <div className="lg:col-span-5 space-y-6">
@@ -506,7 +506,7 @@ export default function FAQPage() {
 
             {/* List */}
             {loading ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-400 text-xs">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-12 text-center text-slate-400 text-xs">
                 <Loader2
                   size={24}
                   className="animate-spin mx-auto mb-2 text-blue-600"
@@ -514,7 +514,7 @@ export default function FAQPage() {
                 Loading FAQs...
               </div>
             ) : filteredFaqs.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-400 text-xs">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-12 text-center text-slate-400 text-xs">
                 <HelpCircle
                   size={32}
                   className="mx-auto mb-2 opacity-30 text-slate-600"
@@ -666,8 +666,8 @@ export default function FAQPage() {
 
       {/* EDIT MODAL POPUP */}
       {editingFaq && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-3 sm:p-6 shadow-2xl flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg">

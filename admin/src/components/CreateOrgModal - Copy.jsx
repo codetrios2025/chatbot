@@ -50,10 +50,10 @@ export default function CreateOrgModal({ onClose, onCreated }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl flex flex-col md:flex-row gap-8">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-4xl w-full p-3 sm:p-4 lg:p-6 shadow-2xl flex flex-col md:flex-row gap-4 sm:gap-6 lg:gap-8 max-h-[90vh] overflow-y-auto min-w-0">
         {/* Left Form */}
-        <form onSubmit={handleSubmit} className="flex-1 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 min-w-0 space-y-4">
           <div className="flex justify-between items-center pb-2 border-b border-slate-100">
             <h2 className="text-lg font-bold text-slate-800">
               Register New Organisation
@@ -114,7 +114,7 @@ export default function CreateOrgModal({ onClose, onCreated }) {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="text-xs font-semibold text-slate-600">
                 Bot Name
@@ -172,18 +172,18 @@ export default function CreateOrgModal({ onClose, onCreated }) {
             />
           </div>
 
-          <div className="flex justify-end gap-2.5 pt-3">
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-xl"
+              className="min-h-10 w-full sm:w-auto px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-xl"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs disabled:opacity-50 inline-flex items-center gap-1.5"
+              className="min-h-10 w-full sm:w-auto justify-center px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs disabled:opacity-50 inline-flex items-center gap-1.5"
             >
               <Sparkles size={14} />
               {isSubmitting ? "Registering..." : "Save & Generate Snippet"}

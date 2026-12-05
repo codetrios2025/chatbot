@@ -96,8 +96,8 @@ export default function FAQModal({ org, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50">
+      <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] p-3 sm:p-6 shadow-2xl flex flex-col">
         {/* Header */}
         <div className="flex justify-between items-center pb-3 border-b border-slate-100">
           <div>
@@ -119,7 +119,7 @@ export default function FAQModal({ org, onClose }) {
         {/* Website Auto-Train Bar */}
         <form
           onSubmit={handleScrapeWebsite}
-          className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 mt-3 flex items-center gap-2"
+          className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 mt-3 flex flex-wrap sm:flex-nowrap items-center gap-2"
         >
           <Globe size={18} className="text-blue-600 shrink-0" />
           <input
@@ -128,12 +128,12 @@ export default function FAQModal({ org, onClose }) {
             placeholder="https://example.com (Auto-crawl & build FAQs)"
             value={scrapeUrl}
             onChange={(e) => setScrapeUrl(e.target.value)}
-            className="flex-1 bg-white border border-blue-200 rounded-lg px-3 py-1.5 text-xs outline-none focus:border-blue-500"
+            className="min-w-0 flex-1 bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs outline-none focus:border-blue-500"
           />
           <button
             type="submit"
             disabled={isScraping}
-            className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-10 w-full sm:w-auto justify-center bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shrink-0 flex items-center gap-1.5 disabled:opacity-50"
           >
             {isScraping ? <Loader2 size={13} className="animate-spin" /> : null}
             {isScraping ? "Crawling..." : "Auto-Train"}
@@ -202,18 +202,18 @@ export default function FAQModal({ org, onClose }) {
             value={keywords}
             onChange={(e) => setKeywords(e.target.value)}
           />
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+              className="min-h-10 w-full sm:w-auto px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
             >
               Done
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs disabled:opacity-50 inline-flex items-center gap-1"
+              className="min-h-10 w-full sm:w-auto justify-center px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs disabled:opacity-50 inline-flex items-center gap-1"
             >
               <Plus size={14} />
               {loading ? "Saving..." : "Add Q&A"}
