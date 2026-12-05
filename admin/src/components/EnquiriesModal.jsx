@@ -46,16 +46,16 @@ export default function EnquiriesModal({ org, onClose }) {
   }, [org._id]);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-4xl w-full h-[85vh] shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-slate-800">
                 Customer Enquiries
               </h2>
-              <span className="bg-blue-100 text-blue-700 text-xs font-semibold px-2 py-0.5 rounded-full">
+              <span className="bg-blue-100 text-blue-700 text-xs font-semibold px-2 py-0.5 rounded-full break-words">
                 {org.name}
               </span>
             </div>
@@ -82,7 +82,7 @@ export default function EnquiriesModal({ org, onClose }) {
         </div>
 
         {/* Enquiries List */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6 space-y-4">
           {loading ? (
             <div className="h-full flex items-center justify-center text-slate-400 text-xs gap-2">
               <Loader2 size={18} className="animate-spin text-blue-600" />
@@ -106,7 +106,7 @@ export default function EnquiriesModal({ org, onClose }) {
               >
                 {/* Top Row: Name, Tag & Timestamp */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-sm text-slate-800">
                       {enquiry.name}
                     </span>
@@ -130,7 +130,7 @@ export default function EnquiriesModal({ org, onClose }) {
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-600">
                   <a
                     href={`mailto:${enquiry.email}`}
-                    className="flex items-center gap-1.5 text-blue-600 hover:underline"
+                    className="min-w-0 break-all flex items-center gap-1.5 text-blue-600 hover:underline"
                   >
                     <Mail size={13} className="text-slate-400" />
                     {enquiry.email}
@@ -155,7 +155,7 @@ export default function EnquiriesModal({ org, onClose }) {
                 </div>
 
                 {/* Message Body */}
-                <div className="bg-slate-50/70 border border-slate-100 rounded-lg p-3 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                <div className="bg-slate-50/70 border border-slate-100 rounded-lg p-3 text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
                   {enquiry.message}
                 </div>
               </div>
@@ -164,13 +164,13 @@ export default function EnquiriesModal({ org, onClose }) {
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex justify-between items-center text-xs text-slate-500">
+        <div className="px-3 sm:px-6 py-3 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2 text-xs text-slate-500">
           <span>
             Total: <strong>{enquiries.length}</strong> enquiry(ies)
           </span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-medium transition"
+            className="min-h-10 w-full sm:w-auto px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-medium transition"
           >
             Close
           </button>

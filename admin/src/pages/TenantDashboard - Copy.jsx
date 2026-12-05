@@ -284,11 +284,11 @@ export default function TenantDashboard() {
   const embedCode = `<script src="${scriptOrigin}/widget.js" data-api-key="${org?.apiKey}" async></script>`;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 flex flex-col font-sans">
       {/* Top Navbar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             {branding.logoUrl ? (
               <img
                 src={branding.logoUrl}
@@ -307,48 +307,48 @@ export default function TenantDashboard() {
               </div>
             )}
             <div>
-              <h1 className="text-sm font-bold text-slate-900">
+              <h1 className="break-words text-sm font-bold text-slate-900">
                 {org?.name} Portal
               </h1>
               <p className="text-[11px] text-slate-400">Tenant Control Panel</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap pb-1">
             <button
               onClick={() => setActiveTab("enquiry")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${activeTab === "enquiry" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${activeTab === "enquiry" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
             >
               Enquiries
             </button>
             <button
               onClick={() => setActiveTab("faqs")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${activeTab === "faqs" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${activeTab === "faqs" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
             >
               FAQ Training
             </button>
             <button
               onClick={() => setActiveTab("settings")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${activeTab === "settings" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${activeTab === "settings" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
             >
               Branding & Identity
             </button>
             <button
               onClick={() => setActiveTab("script")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${activeTab === "script" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${activeTab === "script" ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-100"}`}
             >
               Embed Script
             </button>
             <button
               onClick={() => setShowPassModal(true)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5"
+              className="min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 whitespace-nowrap"
             >
               <Lock size={13} />
               <span>Password</span>
             </button>
             <button
               onClick={handleLogout}
-              className="ml-4 p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+              className="min-h-10 min-w-10 shrink-0 p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
               title="Logout"
             >
               <LogOut size={16} />
@@ -358,7 +358,7 @@ export default function TenantDashboard() {
       </header>
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-6 py-8 w-full flex-1">
+      <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 flex-1">
         {activeTab === "faqs" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left: Add New Question Card */}
@@ -628,7 +628,7 @@ export default function TenantDashboard() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="text-xs font-semibold text-slate-600">
                     Bot Name
@@ -747,8 +747,8 @@ export default function TenantDashboard() {
 
       {/* Edit FAQ Modal */}
       {editingFaq && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col animate-in fade-in duration-150">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-3 sm:p-6 shadow-2xl flex flex-col animate-in fade-in duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg">

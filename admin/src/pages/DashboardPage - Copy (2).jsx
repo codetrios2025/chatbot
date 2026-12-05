@@ -47,12 +47,12 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 flex flex-col font-sans">
       <Navbar onOpenCreate={() => setShowCreateModal(true)} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
+      <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 space-y-3 sm:space-y-4 lg:space-y-6">
         {/* Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
           <StatsCard
             label="Total Tenants"
             value={organizations.length}
@@ -84,7 +84,7 @@ export default function DashboardPage() {
 
         {/* Table */}
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400 text-sm">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-12 text-center text-slate-400 text-sm">
             Fetching organizations...
           </div>
         ) : (

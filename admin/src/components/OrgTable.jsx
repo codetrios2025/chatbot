@@ -146,7 +146,7 @@ export default function OrgTable({
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[980px] text-left text-sm">
           <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase text-[11px] font-semibold tracking-wider">
             <tr>
               <th className="px-5 py-4">Organisation</th>
@@ -167,7 +167,7 @@ export default function OrgTable({
                   className="hover:bg-slate-50/60 transition-colors"
                 >
                   <td className="px-5 py-4">
-                    <p className="font-semibold text-slate-900 leading-tight">
+                    <p className="break-words font-semibold text-slate-900 leading-tight">
                       {org.name}
                     </p>
                     {org.allowedDomains?.length > 0 && (
@@ -178,7 +178,7 @@ export default function OrgTable({
                     )}
                   </td>
                   <td className="px-5 py-4 text-slate-600 text-xs">
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex items-center gap-1.5 break-all">
                       <Mail size={13} className="text-slate-400" />
                       {org.adminEmail}
                     </span>
@@ -192,7 +192,7 @@ export default function OrgTable({
                             org.branding?.themeColor || "#2563EB",
                         }}
                       />
-                      <span className="text-xs text-slate-700 font-medium">
+                      <span className="break-words text-xs text-slate-700 font-medium">
                         {org.branding?.botName || "Support Bot"}
                       </span>
                     </div>

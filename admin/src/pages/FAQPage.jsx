@@ -399,12 +399,12 @@ export default function FAQPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-12 relative">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 font-sans text-slate-900 pb-12 relative">
       {/* Non-Blocking Toast Notification */}
       {toast && (
-        <div className="fixed top-5 right-5 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
+        <div className="fixed top-3 right-3 left-3 sm:left-auto sm:top-5 sm:right-5 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
           <div
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold break-words ${
               toast.type === "success"
                 ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                 : "bg-rose-50 border-rose-200 text-rose-800"
@@ -428,8 +428,8 @@ export default function FAQPage() {
 
       {/* Top Header */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 min-h-[4rem] py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => navigate("/")}
               className="p-2 hover:bg-slate-100 rounded-xl text-slate-500 transition-colors"
@@ -437,7 +437,7 @@ export default function FAQPage() {
               <ArrowLeft size={18} />
             </button>
             <div>
-              <h1 className="text-base font-bold text-slate-900">
+              <h1 className="text-base font-bold text-slate-900 break-words">
                 Knowledge Base & Training
               </h1>
               <p className="text-xs text-slate-500">
@@ -449,7 +449,7 @@ export default function FAQPage() {
             </div>
           </div>
 
-          <div className="text-xs text-slate-500 font-medium flex items-center gap-2">
+          <div className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-2">
             <span>
               Total Trained Q&As:
               <span className="text-slate-900 font-bold px-2">
@@ -468,7 +468,7 @@ export default function FAQPage() {
         </div>
       </div>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+      <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* LEFT COLUMN: Add New & Auto-Train Form */}
           <div className="lg:col-span-5 space-y-6">
@@ -610,7 +610,7 @@ export default function FAQPage() {
 
             {/* List */}
             {loading ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-400 text-xs">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-12 text-center text-slate-400 text-xs">
                 <Loader2
                   size={24}
                   className="animate-spin mx-auto mb-2 text-blue-600"
@@ -618,7 +618,7 @@ export default function FAQPage() {
                 Loading FAQs...
               </div>
             ) : filteredFaqs.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-400 text-xs">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-12 text-center text-slate-400 text-xs">
                 <HelpCircle
                   size={32}
                   className="mx-auto mb-2 opacity-30 text-slate-600"
@@ -636,7 +636,7 @@ export default function FAQPage() {
                   >
                     <div>
                       <div className="flex items-start justify-between gap-3">
-                        <h3 className="text-xs font-bold text-slate-900 leading-snug">
+                        <h3 className="min-w-0 break-words text-xs font-bold text-slate-900 leading-snug">
                           Q: {item.question}
                         </h3>
                         {/* Action Icons: Star, Edit Pencil & Delete Trash */}
@@ -678,7 +678,7 @@ export default function FAQPage() {
                         </div>
                       </div>
 
-                      <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                      <p className="break-words text-xs text-slate-600 mt-2 leading-relaxed">
                         <strong className="text-slate-700">A:</strong>{" "}
                         {item.answer}
                       </p>
@@ -703,7 +703,7 @@ export default function FAQPage() {
 
             {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-center justify-between text-xs text-slate-600">
+              <div className="bg-white border border-slate-200 rounded-2xl px-3 sm:px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
                 <div>
                   Page{" "}
                   <span className="font-semibold text-slate-900">
@@ -718,7 +718,7 @@ export default function FAQPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     disabled={currentPage === 1}
                     onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
@@ -770,8 +770,8 @@ export default function FAQPage() {
 
       {/* EDIT MODAL POPUP */}
       {editingFaq && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-3 sm:p-6 shadow-2xl flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg">
@@ -828,18 +828,18 @@ export default function FAQPage() {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setEditingFaq(null)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-xl"
+                  className="min-h-10 w-full sm:w-auto px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-xl"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isUpdating}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1.5 disabled:opacity-50"
+                  className="min-h-10 w-full sm:w-auto justify-center px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {isUpdating ? (
                     <Loader2 size={13} className="animate-spin" />

@@ -10,7 +10,7 @@ export default function WidgetPreview({ branding = {} }) {
   } = branding;
 
   return (
-    <div className="w-[300px] rounded-2xl shadow-xl border border-slate-200 bg-white flex flex-col overflow-hidden text-xs">
+    <div className="w-full max-w-[300px] min-w-0 rounded-2xl shadow-xl border border-slate-200 bg-white flex flex-col overflow-hidden text-xs">
       {/* Dynamic Header */}
       <div
         style={{ backgroundColor: themeColor }}
@@ -31,7 +31,10 @@ export default function WidgetPreview({ branding = {} }) {
               <Bot size={14} />
             </div>
           )}
-          <span className="font-semibold truncate max-w-[170px]">
+          <span
+            title={botName || "Support Bot"}
+            className="font-semibold truncate max-w-[170px]"
+          >
             {botName || "Support Bot"}
           </span>
         </div>

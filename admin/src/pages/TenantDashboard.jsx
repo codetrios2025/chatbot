@@ -411,12 +411,12 @@ export default function TenantDashboard() {
   const embedCode = `<script src="${scriptOrigin}/widget.js" data-api-key="${org?.apiKey}" async></script>`;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans relative">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 flex flex-col font-sans relative">
       {/* Toast Notification Container */}
       {toast && (
-        <div className="fixed top-5 right-5 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
+        <div className="fixed top-3 right-3 left-3 sm:left-auto sm:top-5 sm:right-5 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
           <div
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold break-words ${
               toast.type === "success"
                 ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                 : "bg-rose-50 border-rose-200 text-rose-800"
@@ -440,8 +440,8 @@ export default function TenantDashboard() {
 
       {/* Top Navbar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             {branding.logoUrl ? (
               <img
                 src={branding.logoUrl}
@@ -460,17 +460,17 @@ export default function TenantDashboard() {
               </div>
             )}
             <div>
-              <h1 className="text-sm font-bold text-slate-900">
+              <h1 className="text-sm font-bold text-slate-900 break-words">
                 {org?.name} Portal
               </h1>
               <p className="text-[11px] text-slate-400">Tenant Control Panel</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap pb-1">
             <button
               onClick={() => setActiveTab("enquiry")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === "enquiry"
                   ? "bg-blue-50 text-blue-600"
                   : "text-slate-600 hover:bg-slate-100"
@@ -485,7 +485,7 @@ export default function TenantDashboard() {
             </button>
             <button
               onClick={() => setActiveTab("faqs")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
                 activeTab === "faqs"
                   ? "bg-blue-50 text-blue-600"
                   : "text-slate-600 hover:bg-slate-100"
@@ -495,7 +495,7 @@ export default function TenantDashboard() {
             </button>
             <button
               onClick={() => setActiveTab("settings")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
                 activeTab === "settings"
                   ? "bg-blue-50 text-blue-600"
                   : "text-slate-600 hover:bg-slate-100"
@@ -505,7 +505,7 @@ export default function TenantDashboard() {
             </button>
             <button
               onClick={() => setActiveTab("script")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
                 activeTab === "script"
                   ? "bg-blue-50 text-blue-600"
                   : "text-slate-600 hover:bg-slate-100"
@@ -515,14 +515,14 @@ export default function TenantDashboard() {
             </button>
             <button
               onClick={() => setShowPassModal(true)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5"
+              className="min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 whitespace-nowrap"
             >
               <Lock size={13} />
               <span>Password</span>
             </button>
             <button
               onClick={handleLogout}
-              className="ml-4 p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+              className="min-h-10 min-w-10 shrink-0 p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
               title="Logout"
             >
               <LogOut size={16} />
@@ -532,7 +532,7 @@ export default function TenantDashboard() {
       </header>
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-6 py-8 w-full flex-1">
+      <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 flex-1">
         {/* Enquiries Listing Tab */}
         {activeTab === "enquiry" && (
           <div className="space-y-4">
@@ -547,8 +547,8 @@ export default function TenantDashboard() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative">
+              <div className="flex w-full sm:w-auto items-center gap-2">
+                <div className="relative min-w-0 flex-1 sm:flex-none">
                   <Search
                     size={15}
                     className="absolute left-2.5 top-2.5 text-slate-400"
@@ -558,12 +558,12 @@ export default function TenantDashboard() {
                     placeholder="Search leads..."
                     value={enquirySearch}
                     onChange={(e) => setEnquirySearch(e.target.value)}
-                    className="text-xs bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 outline-none focus:border-blue-500 w-52"
+                    className="w-full sm:w-52 text-xs bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 outline-none focus:border-blue-500"
                   />
                 </div>
                 <button
                   onClick={loadEnquiries}
-                  className="p-2 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition"
+                  className="min-h-10 min-w-10 shrink-0 p-2 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition"
                   title="Refresh Enquiries"
                 >
                   <RefreshCw
@@ -575,12 +575,12 @@ export default function TenantDashboard() {
             </div>
 
             {loadingEnquiries ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
                 <Loader2 size={16} className="animate-spin text-blue-600" />
                 <span>Loading enquiries...</span>
               </div>
             ) : filteredEnquiries.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-xs text-slate-400 flex flex-col items-center justify-center">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-12 text-center text-xs text-slate-400 flex flex-col items-center justify-center">
                 <MessageSquare size={32} className="text-slate-300 mb-2" />
                 <p className="font-semibold text-slate-700">
                   No enquiries found
@@ -595,10 +595,10 @@ export default function TenantDashboard() {
                 {filteredEnquiries.map((enq) => (
                   <div
                     key={enq._id}
-                    className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-slate-300 transition space-y-3"
+                    className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 lg:p-5 shadow-xs hover:border-slate-300 transition space-y-3 min-w-0"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="font-bold text-sm text-slate-900">
                           {enq.name}
                         </span>
@@ -620,7 +620,7 @@ export default function TenantDashboard() {
                         </span>
                       </div>
 
-                      <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                      <span className="text-[11px] text-slate-400 flex items-center gap-1 break-words">
                         <Calendar size={12} />
                         {new Date(enq.createdAt).toLocaleString("en-GB")}
                       </span>
@@ -629,7 +629,7 @@ export default function TenantDashboard() {
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-slate-600">
                       <a
                         href={`mailto:${enq.email}`}
-                        className="flex items-center gap-1.5 text-blue-600 hover:underline"
+                        className="min-w-0 break-all flex items-center gap-1.5 text-blue-600 hover:underline"
                       >
                         <Mail size={13} className="text-slate-400" />
                         {enq.email}
@@ -651,12 +651,12 @@ export default function TenantDashboard() {
                       )}
                     </div>
 
-                    <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                    <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
                       {enq.message}
                     </div>
 
-                    <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
-                      <span>ID: {enq._id}</span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+                      <span className="break-all">ID: {enq._id}</span>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-slate-500">
                           Status:
@@ -949,7 +949,7 @@ export default function TenantDashboard() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
                     <label className="text-xs font-semibold text-slate-600">
                       Bot Name
@@ -1119,7 +1119,7 @@ export default function TenantDashboard() {
 
         {/* Embed Script Tab */}
         {activeTab === "script" && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs max-w-2xl mx-auto space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 lg:p-6 shadow-xs w-full max-w-2xl mx-auto space-y-4 min-w-0">
             <h2 className="text-sm font-bold text-slate-900">
               Embed Chatbot on Your Website
             </h2>
@@ -1127,7 +1127,7 @@ export default function TenantDashboard() {
               Copy and paste this script right before the closing{" "}
               <code>&lt;/body&gt;</code> tag on your website:
             </p>
-            <pre className="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs overflow-x-auto">
+            <pre className="bg-slate-900 text-slate-100 p-3 sm:p-4 rounded-xl text-xs overflow-x-auto break-all">
               {embedCode}
             </pre>
             <button
@@ -1135,7 +1135,7 @@ export default function TenantDashboard() {
                 navigator.clipboard.writeText(embedCode);
                 showToast("success", "Script snippet copied to clipboard!");
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition"
+              className="min-h-10 w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition"
             >
               Copy Script
             </button>
@@ -1145,8 +1145,8 @@ export default function TenantDashboard() {
 
       {/* Edit FAQ Modal */}
       {editingFaq && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col animate-in fade-in duration-150">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50">
+          <div className="bg-white rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-3 sm:p-6 shadow-2xl flex flex-col animate-in fade-in duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg">
@@ -1203,18 +1203,18 @@ export default function TenantDashboard() {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setEditingFaq(null)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-xl"
+                  className="min-h-10 w-full sm:w-auto px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-xl"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isUpdating}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1.5 disabled:opacity-50"
+                  className="min-h-10 w-full sm:w-auto justify-center px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {isUpdating ? (
                     <Loader2 size={13} className="animate-spin" />
