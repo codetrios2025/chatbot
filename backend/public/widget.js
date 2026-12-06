@@ -13,7 +13,7 @@
   const scriptUrl = new URL(currentScript.src);
   const BASE_URL = `${scriptUrl.protocol}//${scriptUrl.host}`;
 
-  fetch(`${BASE_URL}/api/v1/widget/init?apiKey=${apiKey}`)
+  fetch(`${BASE_URL}/api/v1/widget/init?apiKey=${encodeURIComponent(apiKey)}`)
     .then((res) => {
       if (!res.ok) throw new Error("Service inactive or expired");
       return res.json();
@@ -39,6 +39,7 @@
       branding.welcomeMessage ||
       `Hi! I'm the ${botName}. How can I help you today?`;
     const isRight = branding.position !== "bottom-left";
+    const chatHistory = [];
 
     // 1. Create Isolated Shadow DOM
     const host = document.createElement("div");
@@ -49,7 +50,7 @@
     // 2. CSS Styles
     const style = document.createElement("style");
     style.textContent = `
-      * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
       
       /* Launcher Floating Button */
       .launcher {
@@ -322,6 +323,16 @@
         .replace(/"/g, "&quot;");
     }
 
+    function getWhatsAppUrl(summaryText = "") {
+      const rawNumber = contactDetails.whatsapp || contactDetails.phone || "";
+      const digitsOnly = String(rawNumber).replace(/[^0-9]/g, "");
+      if (!digitsOnly) return "";
+      const msg =
+        summaryText ||
+        `Hi ${orgName}, I visited your website and would like to connect.`;
+      return `https://wa.me/${digitsOnly}?text=${encodeURIComponent(msg)}`;
+    }
+
     // Render Contact Details Card
     function showContactCard() {
       const card = document.createElement("div");
@@ -397,7 +408,11 @@
     // Render Dynamic Organisation Lead / Enquiry Form
     function showEnquiryForm(customTitle) {
       const existing = chatBody.querySelector(".enquiry-card");
-      if (existing) existing.remove();
+      if (existing) {
+        existing.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        chatBody.scrollTop = chatBody.scrollHeight;
+        return;
+      }
 
       const activeConfig =
         leadForm && Array.isArray(leadForm.fields) && leadForm.fields.length > 0
@@ -626,10 +641,36 @@
 
           if (res.ok && data.success) {
             card.remove();
-            appendBubble(
-              "bot",
-              `Thank you ${payload.name}! We have received your enquiry and our team will contact you shortly.`,
+            const thankYouMsg = `Thank you ${payload.name}! We have received your enquiry and our team will contact you shortly.`;
+            appendBubble("bot", thankYouMsg);
+            chatHistory.push({ sender: "bot", text: thankYouMsg });
+
+            const customSummary = Object.entries(payload.customFields || {})
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(", ");
+            const waFollowUpUrl = getWhatsAppUrl(
+              `Hi ${orgName}, I just submitted an enquiry. Name: ${payload.name}${
+                payload.phone ? `, Phone: ${payload.phone}` : ""
+              }${customSummary ? `, ${customSummary}` : ""}.`,
             );
+
+            if (waFollowUpUrl) {
+              const waWrap = document.createElement("div");
+              waWrap.className = "chips-container";
+              waWrap.innerHTML = `
+                <a
+                  href="${escapeHtml(waFollowUpUrl)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="chip-btn"
+                  style="text-decoration:none;background:#22c55e;border-color:#22c55e;color:#ffffff;"
+                >
+                  Continue on WhatsApp
+                </a>
+              `;
+              chatBody.appendChild(waWrap);
+              chatBody.scrollTop = chatBody.scrollHeight;
+            }
           } else {
             submitBtn.disabled = false;
             submitBtn.innerText = submitLabel;
@@ -647,6 +688,7 @@
 
     // 5. Initial Welcome Flow + Action Chips
     appendBubble("bot", welcomeMsg);
+    chatHistory.push({ sender: "bot", text: welcomeMsg });
 
     const chipsWrapper = document.createElement("div");
     chipsWrapper.className = "chips-container";
@@ -662,7 +704,11 @@
         label: faq.question,
         action: () => {
           appendBubble("user", faq.question);
-          setTimeout(() => appendBubble("bot", faq.answer), 250);
+          chatHistory.push({ sender: "user", text: faq.question });
+          setTimeout(() => {
+            appendBubble("bot", faq.answer);
+            chatHistory.push({ sender: "bot", text: faq.answer });
+          }, 250);
         },
       });
     });
@@ -674,6 +720,7 @@
         label: "Contact us",
         action: () => {
           appendBubble("user", "Contact Us");
+          chatHistory.push({ sender: "user", text: "Contact Us" });
           setTimeout(() => showContactCard(), 250);
         },
       },
@@ -681,6 +728,7 @@
         label: leadChipLabel,
         action: () => {
           appendBubble("user", leadChipLabel);
+          chatHistory.push({ sender: "user", text: leadChipLabel });
           setTimeout(
             () => showEnquiryForm(leadForm?.formTitle || leadChipLabel),
             250,
@@ -688,6 +736,20 @@
         },
       },
     );
+
+    const waUrl = getWhatsAppUrl(
+      `Hi ${orgName}, I have a question regarding your services.`,
+    );
+    if (waUrl) {
+      actionChips.push({
+        label: "WhatsApp",
+        action: () => {
+          appendBubble("user", "Chat on WhatsApp");
+          chatHistory.push({ sender: "user", text: "Chat on WhatsApp" });
+          window.open(waUrl, "_blank", "noopener,noreferrer");
+        },
+      });
+    }
 
     actionChips.forEach((chip) => {
       const btn = document.createElement("button");
@@ -707,6 +769,7 @@
       if (!query) return;
 
       appendBubble("user", query);
+      chatHistory.push({ sender: "user", text: query });
       userInput.value = "";
 
       const lower = query.toLowerCase();
@@ -733,7 +796,9 @@
         lower.includes("appointment")
       ) {
         setTimeout(() => {
-          appendBubble("bot", "Please share your details below:");
+          const promptText = "Please share your details below:";
+          appendBubble("bot", promptText);
+          chatHistory.push({ sender: "bot", text: promptText });
           showEnquiryForm(leadForm?.formTitle || "Request a Quote");
         }, 300);
         return;
@@ -743,19 +808,28 @@
         const res = await fetch(`${BASE_URL}/api/v1/widget/ask`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ apiKey, query }),
+          body: JSON.stringify({
+            apiKey,
+            query,
+            history: chatHistory.slice(-6),
+          }),
         });
         const data = await res.json();
-        appendBubble(
-          "bot",
+        const replyText =
           data.answer ||
-            "I'm not sure about that. Would you like to submit an enquiry or contact our team directly?",
-        );
+          "I'm not sure about that. Would you like to submit an enquiry or contact our team directly?";
+
+        appendBubble("bot", replyText);
+        chatHistory.push({ sender: "bot", text: replyText });
+
+        if (data.openLeadForm) {
+          showEnquiryForm(leadForm?.formTitle || "Request a Quote");
+        }
       } catch {
-        appendBubble(
-          "bot",
-          "I'm having trouble connecting right now. Please feel free to check our contact information or submit an enquiry.",
-        );
+        const errText =
+          "I'm having trouble connecting right now. Please feel free to check our contact information or submit an enquiry.";
+        appendBubble("bot", errText);
+        chatHistory.push({ sender: "bot", text: errText });
       }
     };
 

@@ -2,6 +2,9 @@ const jwt = require("jsonwebtoken");
 const Organization = require("../models/Organization");
 const Enquiry = require("../models/Enquiry");
 
+const MissedQuery = require("../models/MissedQuery");
+const FAQ = require("../models/FAQ");
+
 const signToken = (org) => {
   return jwt.sign(
     { id: org._id, role: "org_admin", orgId: org._id },
@@ -200,6 +203,92 @@ exports.getMyEnquiries = async (req, res) => {
     });
   } catch (error) {
     console.error("[getMyEnquiries Error]:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+exports.getMissedQueries = async (req, res) => {
+  try {
+    const orgId =
+      req.user?.orgId ||
+      req.user?.organizationId ||
+      req.user?._id ||
+      req.user?.id;
+
+    const queries = await MissedQuery.find({
+      organizationId: orgId,
+      status: "PENDING",
+    })
+      .sort({ askCount: -1, lastAskedAt: -1 })
+      .lean();
+
+    return res.status(200).json({ success: true, data: queries });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+exports.resolveMissedQueryToFaq = async (req, res) => {
+  try {
+    const orgId =
+      req.user?.orgId ||
+      req.user?.organizationId ||
+      req.user?._id ||
+      req.user?.id;
+    const { id } = req.params;
+    const { question, answer, keywords = [] } = req.body;
+
+    if (!question?.trim() || !answer?.trim()) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Question and answer are required." });
+    }
+
+    const missed = await MissedQuery.findOne({
+      _id: id,
+      organizationId: orgId,
+    });
+    if (!missed) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Unanswered query not found." });
+    }
+
+    const createdFaq = await FAQ.create({
+      organizationId: orgId,
+      question: question.trim(),
+      answer: answer.trim(),
+      keywords: Array.isArray(keywords)
+        ? keywords.map((k) => String(k).toLowerCase().trim()).filter(Boolean)
+        : [],
+    });
+
+    missed.status = "RESOLVED";
+    await missed.save();
+
+    return res.status(201).json({
+      success: true,
+      message: "Converted into FAQ and marked resolved.",
+      data: { faq: createdFaq, resolvedId: missed._id },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+exports.dismissMissedQuery = async (req, res) => {
+  try {
+    const orgId =
+      req.user?.orgId ||
+      req.user?.organizationId ||
+      req.user?._id ||
+      req.user?.id;
+    await MissedQuery.findOneAndDelete({
+      _id: req.params.id,
+      organizationId: orgId,
+    });
+    return res.status(200).json({ success: true, message: "Dismissed." });
+  } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };

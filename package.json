@@ -1,4 +1,3 @@
-
 {
   "name": "chatbot-platform",
   "version": "1.0.0",
@@ -10,5 +9,8 @@
   "scripts": {
     "build": "npm run build --workspace=admin",
     "start": "npm run start --workspace=backend"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1"
   }
 }
