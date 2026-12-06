@@ -36,7 +36,6 @@ exports.loginTenant = async (req, res) => {
         .json({ success: false, message: "Invalid credentials." });
     }
 
-    // Subscription & expiry gate
     if (!org.isSubscriptionValid()) {
       return res.status(403).json({
         success: false,
@@ -72,7 +71,12 @@ exports.loginTenant = async (req, res) => {
 // Fetch Current Organization Profile
 exports.getMyProfile = async (req, res) => {
   try {
-    const org = await Organization.findById(req.user.orgId).select("-password");
+    const orgId =
+      req.user?.orgId ||
+      req.user?.organizationId ||
+      req.user?._id ||
+      req.user?.id;
+    const org = await Organization.findById(orgId).select("-password");
     if (!org)
       return res.status(404).json({ success: false, message: "Not found." });
     return res.status(200).json({ success: true, data: org });
@@ -81,47 +85,15 @@ exports.getMyProfile = async (req, res) => {
   }
 };
 
-// Update Organization Profile & Theme/Identity
-exports.updateMyProfileold = async (req, res) => {
-  try {
-    const { adminEmail, branding, allowedDomains } = req.body;
-    const org = await Organization.findById(req.user.orgId);
-
-    if (!org)
-      return res.status(404).json({ success: false, message: "Not found." });
-
-    if (adminEmail && adminEmail !== org.adminEmail) {
-      const exists = await Organization.findOne({
-        adminEmail: adminEmail.toLowerCase().trim(),
-      });
-      if (exists) {
-        return res
-          .status(400)
-          .json({ success: false, message: "Email already registered." });
-      }
-      org.adminEmail = adminEmail.toLowerCase().trim();
-    }
-
-    if (Array.isArray(allowedDomains)) {
-      org.allowedDomains = allowedDomains;
-    }
-
-    if (branding) {
-      org.branding = { ...org.branding, ...branding };
-    }
-
-    await org.save();
-    return res
-      .status(200)
-      .json({ success: true, message: "Profile updated.", data: org });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
-};
+// Update Organization Profile, Branding, Contact Details & Lead Form
 exports.updateMyProfile = async (req, res) => {
   try {
-    const orgId = req.user?.organizationId || req.user?._id || req.user?.id;
-    const { adminEmail, branding, contactDetails } = req.body;
+    const orgId =
+      req.user?.orgId ||
+      req.user?.organizationId ||
+      req.user?._id ||
+      req.user?.id;
+    const { adminEmail, branding, contactDetails, leadForm } = req.body;
 
     const updateFields = {};
 
@@ -129,7 +101,6 @@ exports.updateMyProfile = async (req, res) => {
       updateFields.adminEmail = adminEmail.trim().toLowerCase();
     }
 
-    // Branding updates
     if (branding) {
       if (branding.botName !== undefined)
         updateFields["branding.botName"] = branding.botName.trim();
@@ -144,7 +115,6 @@ exports.updateMyProfile = async (req, res) => {
         updateFields["branding.position"] = branding.position;
     }
 
-    // Public Contact Details updates
     if (contactDetails) {
       if (contactDetails.phone !== undefined)
         updateFields["contactDetails.phone"] = contactDetails.phone.trim();
@@ -158,6 +128,35 @@ exports.updateMyProfile = async (req, res) => {
         updateFields["contactDetails.mapUrl"] = contactDetails.mapUrl.trim();
     }
 
+    if (leadForm && typeof leadForm === "object") {
+      updateFields.leadForm = {
+        formTitle: leadForm.formTitle?.trim() || "Request a Project Quote",
+        chipLabel: leadForm.chipLabel?.trim() || "Get a quote",
+        submitButtonText: leadForm.submitButtonText?.trim() || "Submit Request",
+        fields: Array.isArray(leadForm.fields)
+          ? leadForm.fields
+              .filter((f) => f && f.label && f.label.trim())
+              .map((f, idx) => ({
+                name:
+                  f.name?.trim() ||
+                  f.label.toLowerCase().replace(/[^a-z0-9]/g, "_") ||
+                  `field_${idx}`,
+                label: f.label.trim(),
+                type: ["text", "email", "tel", "select", "textarea"].includes(
+                  f.type,
+                )
+                  ? f.type
+                  : "text",
+                placeholder: f.placeholder?.trim() || "",
+                required: Boolean(f.required),
+                options: Array.isArray(f.options)
+                  ? f.options.map((o) => String(o).trim()).filter(Boolean)
+                  : [],
+              }))
+          : [],
+      };
+    }
+
     const updatedOrg = await Organization.findByIdAndUpdate(
       orgId,
       { $set: updateFields },
@@ -166,7 +165,7 @@ exports.updateMyProfile = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Settings and contact details updated successfully.",
+      message: "Settings updated successfully.",
       data: updatedOrg,
     });
   } catch (error) {
@@ -175,15 +174,13 @@ exports.updateMyProfile = async (req, res) => {
   }
 };
 
-/**
- * @desc    Fetch enquiries exclusively for the logged-in organisation
- * @route   GET /api/v1/tenant/enquiries
- * @access  Tenant Protected (Organisation Admin only)
- */
 exports.getMyEnquiries = async (req, res) => {
   try {
-    // orgId is extracted from auth middleware (req.user.id or req.user.orgId)
-    const orgId = req.user?.organizationId || req.user?._id || req.user?.id;
+    const orgId =
+      req.user?.orgId ||
+      req.user?.organizationId ||
+      req.user?._id ||
+      req.user?.id;
 
     if (!orgId) {
       return res.status(401).json({

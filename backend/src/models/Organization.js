@@ -11,11 +11,27 @@ const paymentHistorySchema = new mongoose.Schema({
     enum: ["Bank Transfer", "UPI", "Stripe", "Cash", "Other"],
     default: "UPI",
   },
-  durationDays: { type: Number, required: true }, // e.g. 30, 90, 365
+  durationDays: { type: Number, required: true },
   notes: { type: String, default: "" },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   paidAt: { type: Date, default: Date.now },
 });
+
+const formFieldSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    label: { type: String, required: true, trim: true },
+    type: {
+      type: String,
+      enum: ["text", "email", "tel", "select", "textarea"],
+      default: "text",
+    },
+    placeholder: { type: String, default: "" },
+    required: { type: Boolean, default: false },
+    options: [{ type: String, trim: true }],
+  },
+  { _id: false },
+);
 
 const organizationSchema = new mongoose.Schema(
   {
@@ -27,7 +43,6 @@ const organizationSchema = new mongoose.Schema(
       unique: true,
       default: () => "org_key_" + crypto.randomBytes(16).toString("hex"),
     },
-    // Domain restriction for widget security (prevents unauthorized embedding)
     allowedDomains: [{ type: String, trim: true }],
     branding: {
       themeColor: { type: String, default: "#2563EB" },
@@ -43,25 +58,91 @@ const organizationSchema = new mongoose.Schema(
         default: "bottom-right",
       },
     },
-    // NEW: Contact details for the widget "Contact Us" feature
     contactDetails: {
       phone: { type: String, default: "", trim: true },
       email: { type: String, default: "", trim: true, lowercase: true },
       address: { type: String, default: "", trim: true },
-      mapUrl: { type: String, default: "", trim: true }, // Google Maps link or embed
+      mapUrl: { type: String, default: "", trim: true },
+    },
+    leadForm: {
+      formTitle: {
+        type: String,
+        default: "Request a Project Quote",
+        trim: true,
+      },
+      chipLabel: { type: String, default: "Get a quote", trim: true },
+      submitButtonText: { type: String, default: "Submit Request", trim: true },
+      fields: {
+        type: [formFieldSchema],
+        default: () => [
+          {
+            name: "name",
+            label: "Full Name",
+            type: "text",
+            placeholder: "Full Name *",
+            required: true,
+            options: [],
+          },
+          {
+            name: "email",
+            label: "Business Email",
+            type: "email",
+            placeholder: "Business Email *",
+            required: true,
+            options: [],
+          },
+          {
+            name: "phone",
+            label: "Phone Number",
+            type: "tel",
+            placeholder: "Phone Number (Optional)",
+            required: false,
+            options: [],
+          },
+          {
+            name: "company",
+            label: "Company / Organisation",
+            type: "text",
+            placeholder: "Company / Organisation (Optional)",
+            required: false,
+            options: [],
+          },
+          {
+            name: "serviceInterest",
+            label: "Service Interest",
+            type: "select",
+            placeholder: "",
+            required: false,
+            options: [
+              "Custom Enterprise Software",
+              "Cloud & DevOps Solutions",
+              "IoT & Embedded Systems",
+              "General / Pricing Inquiry",
+            ],
+          },
+          {
+            name: "message",
+            label: "Requirements",
+            type: "textarea",
+            placeholder: "Tell us about your requirements... *",
+            required: true,
+            options: [],
+          },
+        ],
+      },
     },
     subscription: {
       plan: {
         type: String,
         enum: ["TRIAL", "PREMIUM", "trial", "premium"],
         default: "TRIAL",
-        uppercase: true, // Automatically converts to uppercase
+        uppercase: true,
       },
       isActive: { type: Boolean, default: true },
       trialStartedAt: { type: Date, default: Date.now },
       expiresAt: {
         type: Date,
-        default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // Default 7 days
+        default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
       warningEmailSent: { type: Boolean, default: false },
       paymentHistory: [paymentHistorySchema],
@@ -72,20 +153,18 @@ const organizationSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-organizationSchema.pre("save", async function (next) {
+organizationSchema.pre("save", async function () {
   if (!this.isModified("password")) {
-    return; // Simply return in an async function!
+    return;
   }
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
-  //next();
 });
 
 organizationSchema.methods.comparePassword = async function (enteredPassword) {
   return bcrypt.compare(enteredPassword, this.password);
 };
 
-// Strict subscription validity check helper
 organizationSchema.methods.isSubscriptionValid = function () {
   if (!this.subscription || !this.subscription.isActive) {
     return false;
@@ -95,12 +174,6 @@ organizationSchema.methods.isSubscriptionValid = function () {
   }
   return new Date() <= new Date(this.subscription.expiresAt);
 };
-
-// Helper method to verify if chatbot should render
-// organizationSchema.methods.isChatbotEnabled = function () {
-//   const isTimeValid = new Date() <= new Date(this.subscription.expiresAt);
-//   return this.subscription.isActive && isTimeValid;
-// };
 
 organizationSchema.methods.isChatbotEnabled = function () {
   return this.isSubscriptionValid();
@@ -112,7 +185,7 @@ organizationSchema.methods.getResetPasswordToken = function () {
     .createHash("sha256")
     .update(resetToken)
     .digest("hex");
-  this.resetPasswordExpire = Date.now() + 60 * 60 * 1000; // 1 hour
+  this.resetPasswordExpire = Date.now() + 60 * 60 * 1000;
   return resetToken;
 };
 

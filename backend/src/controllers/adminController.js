@@ -6,12 +6,8 @@ const FAQ = require("../models/FAQ");
 const crypto = require("crypto");
 const transporter = require("../config/mailer");
 const Enquiry = require("../models/Enquiry");
+
 const crawlJobs = new Map();
-// const {
-//   deduplicateFaqs,
-//   getJaccardSimilarity,
-//   tokenize,
-// } = require("../utils/faqDeduplicator");
 
 // ==========================================
 // FAQ DEDUPLICATION & SIMILARITY HELPERS
@@ -53,7 +49,6 @@ function deduplicateFaqs(faqs, similarityThreshold = 0.65) {
 
       if (similarity >= similarityThreshold) {
         isDuplicate = true;
-        // Keep the answer with more detail/length
         if (item.answer.length > uniqueFaqs[i].answer.length) {
           uniqueFaqs[i] = item;
           tokenizedQuestions[i] = currentTokens;
@@ -71,14 +66,42 @@ function deduplicateFaqs(faqs, similarityThreshold = 0.65) {
   return uniqueFaqs;
 }
 
+function sanitizeLeadForm(leadForm) {
+  if (!leadForm || typeof leadForm !== "object") return undefined;
+  return {
+    formTitle: leadForm.formTitle?.trim() || "Request a Project Quote",
+    chipLabel: leadForm.chipLabel?.trim() || "Get a quote",
+    submitButtonText: leadForm.submitButtonText?.trim() || "Submit Request",
+    fields: Array.isArray(leadForm.fields)
+      ? leadForm.fields
+          .filter((f) => f && f.label && f.label.trim())
+          .map((f, idx) => ({
+            name:
+              f.name?.trim() ||
+              f.label.toLowerCase().replace(/[^a-z0-9]/g, "_") ||
+              `field_${idx}`,
+            label: f.label.trim(),
+            type: ["text", "email", "tel", "select", "textarea"].includes(
+              f.type,
+            )
+              ? f.type
+              : "text",
+            placeholder: f.placeholder?.trim() || "",
+            required: Boolean(f.required),
+            options: Array.isArray(f.options)
+              ? f.options.map((o) => String(o).trim()).filter(Boolean)
+              : [],
+          }))
+      : [],
+  };
+}
+
 /**
  * @desc    Fetch all registered organisations for the admin dashboard
  * @route   GET /api/v1/admin/organizations
- * @access  Admin Private
  */
 exports.getAllOrganizations = async (req, res) => {
   try {
-    // Sort descending by creation date so new additions show up at the top
     const organizations = await Organization.find()
       .select("-__v")
       .sort({ createdAt: -1 })
@@ -102,9 +125,7 @@ exports.getAllOrganizations = async (req, res) => {
 /**
  * @desc    Create a new organisation, generate unique API key, and return embed script
  * @route   POST /api/v1/admin/organizations
- * @access  Admin Private
  */
-
 exports.createOrganization = async (req, res) => {
   try {
     const {
@@ -114,6 +135,7 @@ exports.createOrganization = async (req, res) => {
       branding,
       subscription,
       contactDetails,
+      leadForm,
     } = req.body;
 
     if (!name || !adminEmail) {
@@ -123,7 +145,6 @@ exports.createOrganization = async (req, res) => {
       });
     }
 
-    // 1. Check if email already registered
     const existingOrg = await Organization.findOne({
       adminEmail: adminEmail.toLowerCase().trim(),
     });
@@ -134,11 +155,9 @@ exports.createOrganization = async (req, res) => {
       });
     }
 
-    // 2. Generate random unique API key & Initial Temporary Password
     const apiKey = "org_" + crypto.randomBytes(16).toString("hex");
     const initialTempPassword = crypto.randomBytes(6).toString("hex") + "A1!";
 
-    // 3. Normalize plan to uppercase ('TRIAL' or 'PREMIUM')
     const selectedPlan = subscription?.plan
       ? subscription.plan.toUpperCase()
       : "TRIAL";
@@ -150,11 +169,10 @@ exports.createOrganization = async (req, res) => {
       now.getTime() + durationDays * 24 * 60 * 60 * 1000,
     );
 
-    // 4. Create Organization with sanitized defaults
-    const organization = await Organization.create({
+    const orgPayload = {
       name: name.trim(),
       adminEmail: adminEmail.toLowerCase().trim(),
-      password: initialTempPassword, // Satisfies Mongoose 'required' rule
+      password: initialTempPassword,
       apiKey,
       allowedDomains: Array.isArray(allowedDomains) ? allowedDomains : [],
       branding: {
@@ -179,7 +197,14 @@ exports.createOrganization = async (req, res) => {
         expiresAt: expiresAt,
         warningEmailSent: false,
       },
-    });
+    };
+
+    const sanitizedForm = sanitizeLeadForm(leadForm);
+    if (sanitizedForm) {
+      orgPayload.leadForm = sanitizedForm;
+    }
+
+    const organization = await Organization.create(orgPayload);
 
     return res.status(201).json({
       success: true,
@@ -195,61 +220,6 @@ exports.createOrganization = async (req, res) => {
   }
 };
 
-exports.updateOrganizationold = async (req, res) => {
-  try {
-    const { name, adminEmail, allowedDomains, branding, subscription } =
-      req.body;
-    const orgId = req.params.id;
-
-    const updateFields = {};
-    if (name) updateFields.name = name.trim();
-    if (adminEmail) updateFields.adminEmail = adminEmail.trim().toLowerCase();
-    if (Array.isArray(allowedDomains))
-      updateFields.allowedDomains = allowedDomains;
-
-    if (branding) {
-      if (branding.botName) updateFields["branding.botName"] = branding.botName;
-      if (branding.welcomeMessage)
-        updateFields["branding.welcomeMessage"] = branding.welcomeMessage;
-      if (branding.themeColor)
-        updateFields["branding.themeColor"] = branding.themeColor;
-      if (branding.logoUrl !== undefined)
-        updateFields["branding.logoUrl"] = branding.logoUrl;
-      if (branding.position)
-        updateFields["branding.position"] = branding.position;
-    }
-
-    if (subscription) {
-      if (subscription.plan)
-        updateFields["subscription.plan"] = subscription.plan.toUpperCase();
-      if (typeof subscription.isActive === "boolean")
-        updateFields["subscription.isActive"] = subscription.isActive;
-      if (subscription.expiresAt) {
-        updateFields["subscription.expiresAt"] = new Date(
-          subscription.expiresAt,
-        );
-        updateFields["subscription.warningEmailSent"] = false;
-      }
-    }
-
-    const updated = await Organization.findByIdAndUpdate(
-      orgId,
-      { $set: updateFields },
-      { new: true, runValidators: true },
-    ).select("-password");
-
-    if (!updated) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Organization not found" });
-    }
-
-    return res.status(200).json({ success: true, data: updated });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
 exports.updateOrganization = async (req, res) => {
   try {
     const {
@@ -259,18 +229,17 @@ exports.updateOrganization = async (req, res) => {
       branding,
       subscription,
       contactDetails,
+      leadForm,
     } = req.body;
     const orgId = req.params.id;
 
     const updateFields = {};
 
-    // 1. Root fields
     if (name) updateFields.name = name.trim();
     if (adminEmail) updateFields.adminEmail = adminEmail.trim().toLowerCase();
     if (Array.isArray(allowedDomains))
       updateFields.allowedDomains = allowedDomains;
 
-    // Contact details (Dot notation)
     if (contactDetails) {
       if (contactDetails.phone !== undefined)
         updateFields["contactDetails.phone"] = contactDetails.phone.trim();
@@ -284,7 +253,6 @@ exports.updateOrganization = async (req, res) => {
         updateFields["contactDetails.mapUrl"] = contactDetails.mapUrl.trim();
     }
 
-    // 2. Branding (Dot notation)
     if (branding) {
       if (branding.botName !== undefined)
         updateFields["branding.botName"] = branding.botName;
@@ -298,7 +266,11 @@ exports.updateOrganization = async (req, res) => {
         updateFields["branding.position"] = branding.position;
     }
 
-    // 3. Subscription (CRITICAL: Use exact dot notation)
+    const sanitizedForm = sanitizeLeadForm(leadForm);
+    if (sanitizedForm) {
+      updateFields.leadForm = sanitizedForm;
+    }
+
     if (subscription) {
       if (subscription.plan) {
         updateFields["subscription.plan"] = subscription.plan.toUpperCase();
@@ -314,7 +286,6 @@ exports.updateOrganization = async (req, res) => {
       }
     }
 
-    // Direct atomic MongoDB update
     const updated = await Organization.findByIdAndUpdate(
       orgId,
       { $set: updateFields },
@@ -337,17 +308,12 @@ exports.updateOrganization = async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
-/**
- * @desc    Toggle subscription status or extend validity (Instant Activation/Deactivation)
- * @route   PATCH /api/v1/admin/organizations/:id/subscription
- * @access  Admin Private
- */
+
 exports.updateSubscriptionStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { isActive, expiresAt, plan } = req.body;
 
-    // Validate MongoDB ObjectId format
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
         success: false,
@@ -355,7 +321,6 @@ exports.updateSubscriptionStatus = async (req, res) => {
       });
     }
 
-    // Build the dynamic update query
     const updateFields = {};
 
     if (typeof isActive === "boolean") {
@@ -373,8 +338,11 @@ exports.updateSubscriptionStatus = async (req, res) => {
       updateFields["subscription.expiresAt"] = parsedDate;
     }
 
-    if (plan && ["trial", "pro", "enterprise"].includes(plan)) {
-      updateFields["subscription.plan"] = plan;
+    if (
+      plan &&
+      ["trial", "pro", "enterprise", "TRIAL", "PREMIUM"].includes(plan)
+    ) {
+      updateFields["subscription.plan"] = plan.toUpperCase();
     }
 
     if (Object.keys(updateFields).length === 0) {
@@ -384,7 +352,6 @@ exports.updateSubscriptionStatus = async (req, res) => {
       });
     }
 
-    // Execute atomic update
     const updatedOrg = await Organization.findByIdAndUpdate(
       id,
       { $set: updateFields },
@@ -413,11 +380,6 @@ exports.updateSubscriptionStatus = async (req, res) => {
   }
 };
 
-/**
- * @desc    Fetch FAQs for a specific organisation
- * @route   GET /api/v1/admin/organizations/:id/faqs
- * @access  Admin Private
- */
 exports.getOrganizationFAQs = async (req, res) => {
   try {
     const { id } = req.params;
@@ -440,11 +402,6 @@ exports.getOrganizationFAQs = async (req, res) => {
   }
 };
 
-/**
- * @desc    Add a FAQ item to an organisation's knowledge base
- * @route   POST /api/v1/admin/organizations/:id/faqs
- * @access  Admin Private
- */
 exports.addOrganizationFAQ = async (req, res) => {
   try {
     const { id } = req.params;
@@ -482,458 +439,6 @@ exports.addOrganizationFAQ = async (req, res) => {
   }
 };
 
-/**
- * @desc    Crawl an organisation's website and generate FAQ entries automatically
- * @route   POST /api/v1/admin/organizations/:id/scrape
- * @access  Private (Superadmin / Admin)
- */
-exports.scrapeAndTrainFromWebsitewithDuplicate = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { websiteUrl, maxPages = 8 } = req.body;
-
-    if (!websiteUrl) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Website URL is required" });
-    }
-
-    const org = await Organization.findById(id);
-    if (!org) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Organization not found" });
-    }
-
-    console.log(`[Scrape] Starting crawl on: ${websiteUrl}`);
-    const scraper = new WebsiteScraper(websiteUrl, maxPages);
-    await scraper.crawl(websiteUrl);
-
-    console.log(`[Scrape] Pages crawled: ${scraper.extractedArticles.length}`);
-
-    if (scraper.extractedArticles.length === 0) {
-      return res.status(422).json({
-        success: false,
-        message:
-          "Could not access or extract readable HTML from the specified website.",
-      });
-    }
-
-    const allGeneratedFaqs = [];
-
-    for (const article of scraper.extractedArticles) {
-      // Build text: prefer structured sections, fallback to body text
-      let textToAnalyze = "";
-      if (article.sections && article.sections.length > 0) {
-        textToAnalyze = article.sections
-          .map((s) => `${s.heading}:\n${s.content}`)
-          .join("\n\n");
-      }
-
-      if (textToAnalyze.length < 100 && article.fallbackText) {
-        textToAnalyze = article.fallbackText;
-      }
-
-      if (textToAnalyze.trim().length > 50) {
-        console.log(`[LLM] Generating FAQs for page: "${article.title}"...`);
-        const faqs = await generateFaqsFromText(article.title, textToAnalyze);
-        console.log(
-          `[LLM] Produced ${faqs.length} FAQs for "${article.title}"`,
-        );
-        allGeneratedFaqs.push(...faqs);
-      }
-    }
-
-    if (allGeneratedFaqs.length === 0) {
-      return res.status(500).json({
-        success: false,
-        message:
-          "LLM synthesis produced no Q&A pairs. Please check your backend terminal to verify if GEMINI_API_KEY is valid.",
-      });
-    }
-
-    // Prepare documents with organizationId
-    const docsToInsert = allGeneratedFaqs.map((item) => ({
-      organizationId: org._id,
-      question: item.question.trim(),
-      answer: item.answer.trim(),
-      keywords: (item.keywords || []).map((k) => k.toLowerCase().trim()),
-    }));
-
-    const inserted = await FAQ.insertMany(docsToInsert);
-
-    return res.status(200).json({
-      success: true,
-      message: `Successfully generated and saved ${inserted.length} FAQs from ${websiteUrl}!`,
-      count: inserted.length,
-      data: inserted,
-    });
-  } catch (error) {
-    console.error("[Scraper Controller Error]:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to process website.",
-      error: error.message,
-    });
-  }
-};
-
-exports.scrapeAndTrainFromWebsiteold = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { websiteUrl, maxPages = 5 } = req.body;
-
-    if (!websiteUrl) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Website URL is required" });
-    }
-
-    const org = await Organization.findById(id);
-    if (!org) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Organization not found" });
-    }
-
-    // 1. Scrape internal pages
-    const scraper = new WebsiteScraper(websiteUrl, maxPages);
-    await scraper.crawl(websiteUrl);
-
-    if (scraper.extractedArticles.length === 0) {
-      return res.status(422).json({
-        success: false,
-        message: "Could not access or extract content from the website.",
-      });
-    }
-
-    // 2. Synthesize FAQs across all crawled pages
-    const rawFaqs = [];
-    for (const article of scraper.extractedArticles) {
-      const textToAnalyze = article.sections?.length
-        ? article.sections
-            .map((s) => `${s.heading}:\n${s.content}`)
-            .join("\n\n")
-        : article.fallbackText;
-
-      if (textToAnalyze && textToAnalyze.trim().length > 50) {
-        const pageFaqs = await generateFaqsFromText(
-          article.title,
-          textToAnalyze,
-        );
-        rawFaqs.push(...pageFaqs);
-      }
-    }
-
-    if (rawFaqs.length === 0) {
-      return res.status(500).json({
-        success: false,
-        message: "No FAQ pairs could be synthesized.",
-      });
-    }
-
-    // 3. Step A: Deduplicate cross-page items against each other
-    const uniqueAcrossCrawl = deduplicateFaqs(rawFaqs, 0.65);
-
-    // 4. Step B: Filter out any items that already exist in this organization's database
-    const existingFaqs = await FAQ.find({ organizationId: org._id })
-      .select("question")
-      .lean();
-    const existingTokenSets = existingFaqs.map((f) => tokenize(f.question));
-
-    const finalDocsToInsert = [];
-    for (const item of uniqueAcrossCrawl) {
-      const itemTokens = tokenize(item.question);
-      const existsInDb = existingTokenSets.some(
-        (dbTokens) => getJaccardSimilarity(itemTokens, dbTokens) >= 0.65,
-      );
-
-      if (!existsInDb) {
-        finalDocsToInsert.push({
-          organizationId: org._id,
-          question: item.question.trim(),
-          answer: item.answer.trim(),
-          keywords: (item.keywords || []).map((k) => k.toLowerCase().trim()),
-        });
-      }
-    }
-
-    if (finalDocsToInsert.length === 0) {
-      return res.status(200).json({
-        success: true,
-        message:
-          "Crawl completed, but all generated questions were already present in your knowledge base.",
-        count: 0,
-        data: [],
-      });
-    }
-
-    const inserted = await FAQ.insertMany(finalDocsToInsert);
-
-    return res.status(200).json({
-      success: true,
-      message: `Generated and saved ${inserted.length} unique FAQs (filtered out ${rawFaqs.length - inserted.length} duplicates).`,
-      count: inserted.length,
-      data: inserted,
-    });
-  } catch (error) {
-    console.error("[Scrape Controller Error]:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to process website.",
-      error: error.message,
-    });
-  }
-};
-
-exports.scrapeAndTrainFromWebsite222 = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { websiteUrl, maxPages = 5 } = req.body;
-
-    if (!websiteUrl) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Website URL is required" });
-    }
-
-    const org = await Organization.findById(id);
-    if (!org) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Organization not found" });
-    }
-
-    // 1. Scrape internal pages (static HTML + headless JS/SPA fallback)
-    const scraper = new WebsiteScraper(websiteUrl, maxPages);
-    await scraper.crawl(websiteUrl);
-
-    if (scraper.extractedArticles.length === 0) {
-      const detail =
-        scraper.errors && scraper.errors.length > 0
-          ? ` (${scraper.errors[0]})`
-          : "";
-      return res.status(422).json({
-        success: false,
-        message: `Could not access or extract content from the website.${detail}`,
-      });
-    }
-
-    // 2. Synthesize FAQs across all crawled pages
-    const rawFaqs = [];
-    for (const article of scraper.extractedArticles) {
-      let textToAnalyze = "";
-
-      if (article.sections && article.sections.length > 0) {
-        textToAnalyze = article.sections
-          .map((s) => `${s.heading}:\n${s.content}`)
-          .join("\n\n");
-      }
-
-      // Use fallbackText if structured sections are sparse or empty (such as Jina Markdown output)
-      if (textToAnalyze.length < 150 && article.fallbackText) {
-        textToAnalyze = article.fallbackText;
-      }
-
-      if (textToAnalyze && textToAnalyze.trim().length > 50) {
-        const pageFaqs = await generateFaqsFromText(
-          article.title,
-          textToAnalyze,
-        );
-        rawFaqs.push(...pageFaqs);
-      }
-    }
-
-    if (rawFaqs.length === 0) {
-      return res.status(500).json({
-        success: false,
-        message: "No FAQ pairs could be synthesized.",
-      });
-    }
-
-    // 3. Step A: Deduplicate cross-page items against each other
-    const uniqueAcrossCrawl = deduplicateFaqs(rawFaqs, 0.65);
-
-    // 4. Step B: Filter out any items that already exist in this organization's database
-    const existingFaqs = await FAQ.find({ organizationId: org._id })
-      .select("question")
-      .lean();
-    const existingTokenSets = existingFaqs.map((f) => tokenize(f.question));
-
-    const finalDocsToInsert = [];
-    for (const item of uniqueAcrossCrawl) {
-      const itemTokens = tokenize(item.question);
-      const existsInDb = existingTokenSets.some(
-        (dbTokens) => getJaccardSimilarity(itemTokens, dbTokens) >= 0.65,
-      );
-
-      if (!existsInDb) {
-        finalDocsToInsert.push({
-          organizationId: org._id,
-          question: item.question.trim(),
-          answer: item.answer.trim(),
-          keywords: (item.keywords || []).map((k) => k.toLowerCase().trim()),
-        });
-      }
-    }
-
-    if (finalDocsToInsert.length === 0) {
-      return res.status(200).json({
-        success: true,
-        message:
-          "Crawl completed, but all generated questions were already present in your knowledge base.",
-        count: 0,
-        data: [],
-      });
-    }
-
-    const inserted = await FAQ.insertMany(finalDocsToInsert);
-
-    return res.status(200).json({
-      success: true,
-      message: `Generated and saved ${inserted.length} unique FAQs (filtered out ${rawFaqs.length - inserted.length} duplicates).`,
-      count: inserted.length,
-      data: inserted,
-    });
-  } catch (error) {
-    console.error("[Scrape Controller Error]:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to process website.",
-      error: error.message,
-    });
-  }
-};
-
-exports.scrapeAndTrainFromWebsite444 = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { websiteUrl, maxPages = 3 } = req.body;
-
-    if (!websiteUrl) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Website URL is required" });
-    }
-
-    const org = await Organization.findById(id);
-    if (!org) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Organization not found" });
-    }
-
-    // 1. Scrape landing page + up to 2 subpages in parallel (~15s max)
-    const scraper = new WebsiteScraper(
-      websiteUrl,
-      Math.min(Number(maxPages) || 3, 4),
-    );
-    await scraper.crawl(websiteUrl);
-
-    if (scraper.extractedArticles.length === 0) {
-      const detail =
-        scraper.errors && scraper.errors.length > 0
-          ? ` (${scraper.errors[0]})`
-          : "";
-      return res.status(422).json({
-        success: false,
-        message: `Could not access or extract content from the website.${detail}`,
-      });
-    }
-
-    // 2. Synthesize FAQs across all crawled pages IN PARALLEL (~8s max)
-    const llmPromises = scraper.extractedArticles
-      .map((article) => {
-        let textToAnalyze = "";
-        if (article.sections && article.sections.length > 0) {
-          textToAnalyze = article.sections
-            .map((s) => `${s.heading}:\n${s.content}`)
-            .join("\n\n");
-        }
-        if (textToAnalyze.length < 150 && article.fallbackText) {
-          textToAnalyze = article.fallbackText;
-        }
-
-        if (textToAnalyze && textToAnalyze.trim().length > 50) {
-          return generateFaqsFromText(article.title, textToAnalyze);
-        }
-        return null;
-      })
-      .filter(Boolean);
-
-    const llmResults = await Promise.allSettled(llmPromises);
-    const rawFaqs = [];
-    for (const result of llmResults) {
-      if (result.status === "fulfilled" && Array.isArray(result.value)) {
-        rawFaqs.push(...result.value);
-      }
-    }
-
-    if (rawFaqs.length === 0) {
-      return res.status(500).json({
-        success: false,
-        message: "No FAQ pairs could be synthesized.",
-      });
-    }
-
-    // 3. Deduplicate cross-page items against each other
-    const uniqueAcrossCrawl = deduplicateFaqs(rawFaqs, 0.65);
-
-    // 4. Filter out any items that already exist in this organization's database
-    const existingFaqs = await FAQ.find({ organizationId: org._id })
-      .select("question")
-      .lean();
-    const existingTokenSets = existingFaqs.map((f) => tokenize(f.question));
-
-    const finalDocsToInsert = [];
-    for (const item of uniqueAcrossCrawl) {
-      const itemTokens = tokenize(item.question);
-      const existsInDb = existingTokenSets.some(
-        (dbTokens) => getJaccardSimilarity(itemTokens, dbTokens) >= 0.65,
-      );
-
-      if (!existsInDb) {
-        finalDocsToInsert.push({
-          organizationId: org._id,
-          question: item.question.trim(),
-          answer: item.answer.trim(),
-          keywords: (item.keywords || []).map((k) => k.toLowerCase().trim()),
-        });
-      }
-    }
-
-    if (finalDocsToInsert.length === 0) {
-      return res.status(200).json({
-        success: true,
-        message:
-          "Crawl completed, but all generated questions were already present in your knowledge base.",
-        count: 0,
-        data: [],
-      });
-    }
-
-    const inserted = await FAQ.insertMany(finalDocsToInsert);
-
-    return res.status(200).json({
-      success: true,
-      message: `Generated and saved ${inserted.length} unique FAQs from ${scraper.extractedArticles.length} page(s) (filtered ${rawFaqs.length - inserted.length} duplicates).`,
-      count: inserted.length,
-      data: inserted,
-    });
-  } catch (error) {
-    console.error("[Scrape Controller Error]:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to process website.",
-      error: error.message,
-    });
-  }
-};
-
-/**
- * @desc    Start full-website background crawl & FAQ synthesis
- * @route   POST /api/v1/admin/organizations/:id/scrape
- */
 exports.scrapeAndTrainFromWebsite = async (req, res) => {
   try {
     const { id } = req.params;
@@ -961,14 +466,12 @@ exports.scrapeAndTrainFromWebsite = async (req, res) => {
       message: "",
     });
 
-    // Respond immediately (< 100ms) so Hostinger never times out
     res.status(202).json({
       success: true,
       jobId,
       message: "Full website crawl started in background.",
     });
 
-    // Execute full crawl + Gemini synthesis asynchronously
     (async () => {
       try {
         const scraper = new WebsiteScraper(
@@ -999,7 +502,6 @@ exports.scrapeAndTrainFromWebsite = async (req, res) => {
           job.stage = `Generating FAQs with AI from ${scraper.extractedArticles.length} pages...`;
         }
 
-        // Synthesize FAQs in batches of 3 pages at a time
         const rawFaqs = [];
         for (let i = 0; i < scraper.extractedArticles.length; i += 3) {
           const slice = scraper.extractedArticles.slice(i, i + 3);
@@ -1065,7 +567,6 @@ exports.scrapeAndTrainFromWebsite = async (req, res) => {
           message: err.message || "Background crawl failed.",
         });
       } finally {
-        // Clean up job state after 15 minutes
         setTimeout(() => crawlJobs.delete(jobId), 15 * 60 * 1000);
       }
     })();
@@ -1075,10 +576,6 @@ exports.scrapeAndTrainFromWebsite = async (req, res) => {
   }
 };
 
-/**
- * @desc    Poll background crawl job status
- * @route   GET /api/v1/admin/organizations/:id/scrape-status/:jobId
- */
 exports.getScrapeJobStatus = async (req, res) => {
   const { jobId } = req.params;
   const job = crawlJobs.get(jobId);
@@ -1104,11 +601,6 @@ exports.deleteOrganizationFAQ = async (req, res) => {
   }
 };
 
-/**
- * @desc    Update a specific FAQ question, answer, and keywords
- * @route   PUT /api/v1/admin/organizations/:id/faqs/:faqId
- * @access  Private (Superadmin / Admin)
- */
 exports.updateOrganizationFAQ = async (req, res) => {
   try {
     const { id, faqId } = req.params;
@@ -1149,60 +641,6 @@ exports.updateOrganizationFAQ = async (req, res) => {
   }
 };
 
-/**
- * @desc    Update organization profile, allowed domains, and branding
- * @route   PUT /api/v1/admin/organizations/:id
- * @access  Private (Superadmin)
- */
-exports.updateOrganizationold2 = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { name, adminEmail, allowedDomains, branding } = req.body;
-
-    const updateData = {};
-    if (name) updateData.name = name.trim();
-    if (adminEmail) updateData.adminEmail = adminEmail.toLowerCase().trim();
-    if (Array.isArray(allowedDomains))
-      updateData.allowedDomains = allowedDomains;
-
-    if (branding) {
-      if (branding.themeColor)
-        updateData["branding.themeColor"] = branding.themeColor;
-      if (branding.botName) updateData["branding.botName"] = branding.botName;
-      if (branding.welcomeMessage)
-        updateData["branding.welcomeMessage"] = branding.welcomeMessage;
-      if (branding.logoUrl !== undefined)
-        updateData["branding.logoUrl"] = branding.logoUrl;
-      if (branding.position)
-        updateData["branding.position"] = branding.position;
-    }
-
-    const updatedOrg = await Organization.findByIdAndUpdate(
-      id,
-      { $set: updateData },
-      { new: true, runValidators: true },
-    );
-
-    if (!updatedOrg) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Organization not found" });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: "Organization updated successfully",
-      data: updatedOrg,
-    });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
-};
-
-/**
- * @desc    Toggle whether an FAQ shows as a default quick chip in widget
- * @route   PATCH /api/v1/admin/organizations/:id/faqs/:faqId/toggle-chip
- */
 exports.toggleDefaultChip = async (req, res) => {
   try {
     const { id, faqId } = req.params;
@@ -1236,7 +674,6 @@ exports.sendOrganizationCredentials = async (req, res) => {
         .json({ success: false, message: "Organization not found." });
     }
 
-    // Generate a secure temporary password
     const tempPassword = crypto.randomBytes(4).toString("hex") + "A1!";
     org.password = tempPassword;
     await org.save();
@@ -1279,7 +716,6 @@ exports.sendOrganizationCredentials = async (req, res) => {
   }
 };
 
-// 1. Record manual payment & upgrade/renew subscription
 exports.recordSubscriptionPayment = async (req, res) => {
   try {
     const { id } = req.params;
@@ -1309,8 +745,6 @@ exports.recordSubscriptionPayment = async (req, res) => {
     const parsedDays = Number(durationDays);
     const now = new Date();
 
-    // If existing subscription is still active and in the future, extend from that future date.
-    // Otherwise, start from right now.
     const baseDate =
       org.subscription?.expiresAt && new Date(org.subscription.expiresAt) > now
         ? new Date(org.subscription.expiresAt)
@@ -1349,7 +783,6 @@ exports.recordSubscriptionPayment = async (req, res) => {
   }
 };
 
-// 2. Toggle active status manually (Pause / Resume)
 exports.toggleOrganizationStatus = async (req, res) => {
   try {
     const { id } = req.params;
@@ -1373,10 +806,6 @@ exports.toggleOrganizationStatus = async (req, res) => {
   }
 };
 
-/**
- * @desc    Fetch all enquiries for a specific organisation
- * @route   GET /api/v1/admin/organizations/:id/enquiries
- */
 exports.getOrganizationEnquiries = async (req, res) => {
   try {
     const { id } = req.params;
@@ -1406,7 +835,7 @@ exports.getWidgetConfig = async (req, res) => {
   try {
     const { apiKey } = req.query;
     const org = await Organization.findOne({ apiKey }).select(
-      "name branding subscription contactDetails",
+      "name branding subscription contactDetails leadForm",
     );
 
     if (!org || !org.isSubscriptionValid()) {
@@ -1421,6 +850,7 @@ exports.getWidgetConfig = async (req, res) => {
         name: org.name,
         branding: org.branding,
         contactDetails: org.contactDetails || {},
+        leadForm: org.leadForm || null,
       },
     });
   } catch (err) {

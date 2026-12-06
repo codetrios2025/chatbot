@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { X, Sparkles, Calendar, ShieldCheck, Loader2 } from "lucide-react";
+import { X, Sparkles, ShieldCheck, Loader2 } from "lucide-react";
 import WidgetPreview from "./WidgetPreview";
+import LeadFormBuilder, { DEFAULT_LEAD_FORM } from "./LeadFormBuilder";
 import { adminApi } from "../api/client";
 
 export default function CreateOrgModal({ onClose, onCreated }) {
@@ -21,6 +22,7 @@ export default function CreateOrgModal({ onClose, onCreated }) {
       logoUrl: "",
       position: "bottom-right",
     },
+    leadForm: DEFAULT_LEAD_FORM,
     subscription: {
       plan: "TRIAL",
       durationDays: 7,
@@ -34,12 +36,14 @@ export default function CreateOrgModal({ onClose, onCreated }) {
       branding: { ...prev.branding, [field]: val },
     }));
   };
+
   const updateContact = (field, val) => {
     setFormData((prev) => ({
       ...prev,
       contactDetails: { ...prev.contactDetails, [field]: val },
     }));
   };
+
   const handlePlanChange = (plan) => {
     setFormData((prev) => ({
       ...prev,
@@ -78,6 +82,7 @@ export default function CreateOrgModal({ onClose, onCreated }) {
         address: formData.contactDetails.address.trim(),
         mapUrl: formData.contactDetails.mapUrl.trim(),
       },
+      leadForm: formData.leadForm,
       subscription: {
         plan: formData.subscription.plan,
         durationDays: Number(formData.subscription.durationDays),
@@ -280,6 +285,7 @@ export default function CreateOrgModal({ onClose, onCreated }) {
               onChange={(e) => updateBranding("welcomeMessage", e.target.value)}
             />
           </div>
+
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-3">
             <h3 className="text-xs font-bold text-slate-800">
               Organisation Contact Details (for Chatbot)
@@ -339,6 +345,15 @@ export default function CreateOrgModal({ onClose, onCreated }) {
               />
             </div>
           </div>
+
+          {/* Custom Lead / Quote Form Builder */}
+          <LeadFormBuilder
+            leadForm={formData.leadForm}
+            onChange={(updatedForm) =>
+              setFormData((prev) => ({ ...prev, leadForm: updatedForm }))
+            }
+          />
+
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-3">
             <button
               type="button"

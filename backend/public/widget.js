@@ -25,13 +25,14 @@
         data.organizationName,
         data.faqs || [],
         data.contactDetails || {},
+        data.leadForm || null,
       );
     })
     .catch((err) => {
       console.warn("Chatbot disabled:", err.message);
     });
 
-  function initWidget(branding, orgName, faqs, contactDetails) {
+  function initWidget(branding, orgName, faqs, contactDetails, leadForm) {
     const themeColor = branding.themeColor || "#4f46e5";
     const botName = branding.botName || `${orgName} Assistant`;
     const welcomeMsg =
@@ -167,7 +168,7 @@
         background: #f8fafc; border: 1px solid #e2e8f0;
         border-radius: 14px; padding: 14px; display: flex;
         flex-direction: column; gap: 8px; margin-top: 4px;
-        align-self: flex-start; max-width: 90%; width: 100%;
+        align-self: flex-start; max-width: 92%; width: 100%;
       }
       .enquiry-card-header {
         display: flex; align-items: center; justify-content: space-between;
@@ -180,10 +181,16 @@
       }
       .enquiry-cancel-icon:hover { color: #475569; }
 
+      .field-group {
+        display: flex; flex-direction: column; gap: 3px;
+      }
+      .field-label {
+        font-size: 11px; font-weight: 600; color: #475569;
+      }
       .enquiry-card input, .enquiry-card textarea, .enquiry-card select {
         width: 100%; padding: 8px 10px; font-size: 12px;
         border: 1px solid #cbd5e1; border-radius: 8px; outline: none;
-        background: #ffffff;
+        background: #ffffff; color: #1e293b;
       }
       .enquiry-card input:focus, .enquiry-card textarea:focus, .enquiry-card select:focus {
         border-color: ${themeColor};
@@ -243,12 +250,10 @@
     // 3. HTML Markup
     const widget = document.createElement("div");
     widget.innerHTML = `
-      <!-- Launcher Button -->
       <div class="launcher" id="launcherBtn" title="Chat with us">
         <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
       </div>
 
-      <!-- Chat Window -->
       <div class="chat-window" id="chatWin">
         <div class="header">
           <div class="header-info">
@@ -309,7 +314,15 @@
       return div;
     }
 
-    // Render Contact Details Message Bubble
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Render Contact Details Card
     function showContactCard() {
       const card = document.createElement("div");
       card.className = "contact-card";
@@ -327,7 +340,7 @@
             <svg viewBox="0 0 24 24"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
             <div>
               <p style="font-size: 11px; color: #64748b;">Phone</p>
-              <a href="tel:${phone}">${phone}</a>
+              <a href="tel:${escapeHtml(phone)}">${escapeHtml(phone)}</a>
             </div>
           </div>
         `;
@@ -339,7 +352,7 @@
             <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
             <div>
               <p style="font-size: 11px; color: #64748b;">Email</p>
-              <a href="mailto:${email}">${email}</a>
+              <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>
             </div>
           </div>
         `;
@@ -351,7 +364,7 @@
             <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
             <div>
               <p style="font-size: 11px; color: #64748b;">Office Location</p>
-              <p style="font-size: 12px; line-height: 1.35;">${address}</p>
+              <p style="font-size: 12px; line-height: 1.35;">${escapeHtml(address)}</p>
             </div>
           </div>
         `;
@@ -360,7 +373,7 @@
       if (mapUrl) {
         itemsHtml += `
           <div style="border-top: 1px solid #f1f5f9; padding-top: 6px;">
-            <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="contact-map-link">
+            <a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="contact-map-link">
               <span>View on Google Maps</span>
               <svg style="width: 11px; height: 11px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 19H5V5h7V3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
             </a>
@@ -373,7 +386,7 @@
       }
 
       card.innerHTML = `
-        <div class="contact-card-title">Get in Touch with ${orgName}</div>
+        <div class="contact-card-title">Get in Touch with ${escapeHtml(orgName)}</div>
         ${itemsHtml}
       `;
 
@@ -381,37 +394,142 @@
       chatBody.scrollTop = chatBody.scrollHeight;
     }
 
-    // Render Lead / Quote Form Card with Cancel Action
-    function showEnquiryForm(title = "Request a Project Quote") {
-      // Remove any existing enquiry forms before rendering a fresh one
+    // Render Dynamic Organisation Lead / Enquiry Form
+    function showEnquiryForm(customTitle) {
       const existing = chatBody.querySelector(".enquiry-card");
       if (existing) existing.remove();
+
+      const activeConfig =
+        leadForm && Array.isArray(leadForm.fields) && leadForm.fields.length > 0
+          ? leadForm
+          : {
+              formTitle: "Request a Project Quote",
+              submitButtonText: "Submit Request",
+              fields: [
+                {
+                  name: "name",
+                  label: "Full Name",
+                  type: "text",
+                  placeholder: "Full Name *",
+                  required: true,
+                },
+                {
+                  name: "email",
+                  label: "Business Email",
+                  type: "email",
+                  placeholder: "Business Email *",
+                  required: true,
+                },
+                {
+                  name: "phone",
+                  label: "Phone Number",
+                  type: "tel",
+                  placeholder: "Phone Number (Optional)",
+                  required: false,
+                },
+                {
+                  name: "company",
+                  label: "Company / Organisation",
+                  type: "text",
+                  placeholder: "Company / Organisation (Optional)",
+                  required: false,
+                },
+                {
+                  name: "serviceInterest",
+                  label: "Service Interest",
+                  type: "select",
+                  required: false,
+                  options: [
+                    "Custom Enterprise Software",
+                    "Cloud & DevOps Solutions",
+                    "IoT & Embedded Systems",
+                    "General / Pricing Inquiry",
+                  ],
+                },
+                {
+                  name: "message",
+                  label: "Requirements",
+                  type: "textarea",
+                  placeholder: "Tell us about your requirements... *",
+                  required: true,
+                },
+              ],
+            };
+
+      const title = customTitle || activeConfig.formTitle || "Request a Quote";
+      const submitLabel = activeConfig.submitButtonText || "Submit Request";
+
+      const fieldsHtml = activeConfig.fields
+        .map((field, idx) => {
+          const reqStar = field.required ? " *" : "";
+          const safeLabel = escapeHtml(field.label);
+          const safeName = escapeHtml(field.name || `field_${idx}`);
+          const safePlaceholder = escapeHtml(
+            field.placeholder || `${field.label}${reqStar}`,
+          );
+
+          if (field.type === "select") {
+            const optionsHtml = (field.options || [])
+              .map(
+                (opt) =>
+                  `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`,
+              )
+              .join("");
+            return `
+              <div class="field-group">
+                <label class="field-label">${safeLabel}${reqStar}</label>
+                <select data-field-name="${safeName}" data-field-label="${safeLabel}" data-required="${Boolean(field.required)}">
+                  ${optionsHtml}
+                </select>
+              </div>
+            `;
+          }
+
+          if (field.type === "textarea") {
+            return `
+              <textarea
+                rows="3"
+                placeholder="${safePlaceholder}"
+                data-field-name="${safeName}"
+                data-field-label="${safeLabel}"
+                data-required="${Boolean(field.required)}"
+                maxlength="1500"
+              ></textarea>
+            `;
+          }
+
+          const inputType = ["email", "tel", "text"].includes(field.type)
+            ? field.type
+            : "text";
+
+          return `
+            <input
+              type="${inputType}"
+              placeholder="${safePlaceholder}"
+              data-field-name="${safeName}"
+              data-field-label="${safeLabel}"
+              data-required="${Boolean(field.required)}"
+              maxlength="150"
+            />
+          `;
+        })
+        .join("");
 
       const card = document.createElement("div");
       card.className = "enquiry-card";
       card.innerHTML = `
         <div class="enquiry-card-header">
-          <h4>${title}</h4>
+          <h4>${escapeHtml(title)}</h4>
           <button type="button" class="enquiry-cancel-icon" title="Cancel">✕</button>
         </div>
-        <input type="text" placeholder="Full Name *" id="quoteName" maxlength="80" autocomplete="name" />
-        <input type="email" placeholder="Business Email *" id="quoteEmail" maxlength="100" autocomplete="email" />
-        <input type="tel" placeholder="Phone Number (Optional)" id="quotePhone" maxlength="20" autocomplete="tel" />
-        <input type="text" placeholder="Company / Organisation (Optional)" id="quoteCompany" maxlength="100" />
-        <select id="quoteService">
-          <option value="Custom Software">Custom Enterprise Software</option>
-          <option value="Cloud & DevOps">Cloud & DevOps Solutions</option>
-          <option value="IoT & Embedded">IoT & Embedded Systems</option>
-          <option value="General Inquiry">General / Pricing Inquiry</option>
-        </select>
-        <textarea rows="3" placeholder="Tell us about your requirements... *" id="quoteMsg" maxlength="1500"></textarea>
+        ${fieldsHtml}
         <div id="formErrorMsg" style="color: #ef4444; font-size: 11px; display: none; line-height: 1.3;"></div>
-        
         <div class="enquiry-card-actions">
           <button type="button" class="cancel-card-btn" id="quoteCancelBtn">Cancel</button>
-          <button type="button" class="submit-card-btn" id="quoteSubmitBtn">Submit Request</button>
+          <button type="button" class="submit-card-btn" id="quoteSubmitBtn">${escapeHtml(submitLabel)}</button>
         </div>
       `;
+
       chatBody.appendChild(card);
       chatBody.scrollTop = chatBody.scrollHeight;
 
@@ -437,45 +555,61 @@
         chatBody.scrollTop = chatBody.scrollHeight;
       };
 
-      const clearError = () => {
+      submitBtn.onclick = async () => {
         errorDiv.textContent = "";
         errorDiv.style.display = "none";
-      };
 
-      submitBtn.onclick = async () => {
-        clearError();
+        const standardKeys = [
+          "name",
+          "email",
+          "phone",
+          "company",
+          "serviceInterest",
+          "message",
+        ];
+        const payload = {
+          apiKey: String(apiKey),
+          customFields: {},
+        };
 
-        const name = card.querySelector("#quoteName").value.trim();
-        const email = card.querySelector("#quoteEmail").value.trim();
-        const phone = card.querySelector("#quotePhone").value.trim();
-        const company = card.querySelector("#quoteCompany").value.trim();
-        const serviceInterest = card.querySelector("#quoteService").value;
-        const message = card.querySelector("#quoteMsg").value.trim();
+        const inputs = card.querySelectorAll("[data-field-name]");
+        for (const el of inputs) {
+          const key = el.getAttribute("data-field-name");
+          const label = el.getAttribute("data-field-label");
+          const isReq = el.getAttribute("data-required") === "true";
+          const val = el.value.trim();
 
-        if (!name || name.length < 2) {
-          showError("Please enter your name (min 2 characters).");
-          return;
-        }
-
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-        if (!email || !emailRegex.test(email)) {
-          showError("Please enter a valid business email.");
-          return;
-        }
-
-        if (phone) {
-          const phoneRegex = /^[+0-9\s\-()]{7,20}$/;
-          if (!phoneRegex.test(phone)) {
-            showError("Please enter a valid phone number.");
+          if (isReq && !val) {
+            showError(`Please fill out ${label}.`);
             return;
+          }
+
+          if (el.type === "email" && val) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+            if (!emailRegex.test(val)) {
+              showError("Please enter a valid email address.");
+              return;
+            }
+          }
+
+          if (el.type === "tel" && val) {
+            const phoneRegex = /^[+0-9\s\-()]{7,20}$/;
+            if (!phoneRegex.test(val)) {
+              showError("Please enter a valid phone number.");
+              return;
+            }
+          }
+
+          if (standardKeys.includes(key)) {
+            payload[key] = val;
+          } else if (val) {
+            payload.customFields[label] = val;
           }
         }
 
-        if (!message || message.length < 5) {
-          showError(
-            "Please describe your project requirements (min 5 characters).",
-          );
-          return;
+        if (!payload.name) {
+          payload.name =
+            Object.values(payload.customFields)[0] || "Website Visitor";
         }
 
         submitBtn.disabled = true;
@@ -485,15 +619,7 @@
           const res = await fetch(`${BASE_URL}/api/v1/widget/enquiry`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              apiKey: String(apiKey),
-              name,
-              email,
-              phone,
-              company,
-              serviceInterest,
-              message,
-            }),
+            body: JSON.stringify(payload),
           });
 
           const data = await res.json();
@@ -502,18 +628,18 @@
             card.remove();
             appendBubble(
               "bot",
-              `Thank you ${name}! We have received your request regarding ${serviceInterest}. Our team will contact you shortly.`,
+              `Thank you ${payload.name}! We have received your enquiry and our team will contact you shortly.`,
             );
           } else {
             submitBtn.disabled = false;
-            submitBtn.innerText = "Submit Request";
+            submitBtn.innerText = submitLabel;
             showError(
               data.error || data.message || "Failed to submit request.",
             );
           }
         } catch {
           submitBtn.disabled = false;
-          submitBtn.innerText = "Submit Request";
+          submitBtn.innerText = submitLabel;
           showError("Connection lost. Please try again.");
         }
       };
@@ -531,7 +657,6 @@
 
     const actionChips = [];
 
-    // Add FAQ action chips
     selectedFaqChips.forEach((faq) => {
       actionChips.push({
         label: faq.question,
@@ -542,7 +667,8 @@
       });
     });
 
-    // Dedicated action chips: "Contact us" shows details; "Get a quote" triggers form
+    const leadChipLabel = leadForm?.chipLabel || "Get a quote";
+
     actionChips.push(
       {
         label: "Contact us",
@@ -552,10 +678,13 @@
         },
       },
       {
-        label: "Get a quote",
+        label: leadChipLabel,
         action: () => {
-          appendBubble("user", "Get a Quote");
-          setTimeout(() => showEnquiryForm("Request a Project Quote"), 250);
+          appendBubble("user", leadChipLabel);
+          setTimeout(
+            () => showEnquiryForm(leadForm?.formTitle || leadChipLabel),
+            250,
+          );
         },
       },
     );
@@ -582,7 +711,6 @@
 
       const lower = query.toLowerCase();
 
-      // Intercept Contact Queries -> Display Contact Details Card
       if (
         lower === "contact" ||
         lower.includes("contact us") ||
@@ -595,24 +723,22 @@
         return;
       }
 
-      // Intercept Quote / Pricing queries -> Open Quote Form
       if (
         lower.includes("quote") ||
         lower.includes("pricing") ||
         lower.includes("hire") ||
-        lower.includes("estimate")
+        lower.includes("estimate") ||
+        lower.includes("admission") ||
+        lower.includes("enquir") ||
+        lower.includes("appointment")
       ) {
         setTimeout(() => {
-          appendBubble(
-            "bot",
-            "Please share your project specifications below:",
-          );
-          showEnquiryForm("Request a Quote");
+          appendBubble("bot", "Please share your details below:");
+          showEnquiryForm(leadForm?.formTitle || "Request a Quote");
         }, 300);
         return;
       }
 
-      // Query FAQ knowledge base
       try {
         const res = await fetch(`${BASE_URL}/api/v1/widget/ask`, {
           method: "POST",
@@ -623,12 +749,12 @@
         appendBubble(
           "bot",
           data.answer ||
-            "I'm not sure about that. Would you like to get a quote or contact our team directly?",
+            "I'm not sure about that. Would you like to submit an enquiry or contact our team directly?",
         );
       } catch {
         appendBubble(
           "bot",
-          "I'm having trouble connecting right now. Please feel free to check our contact information or leave a quote request.",
+          "I'm having trouble connecting right now. Please feel free to check our contact information or submit an enquiry.",
         );
       }
     };

@@ -19,8 +19,16 @@ const sanitizeForHtml = (value) => {
 
 exports.submitEnquiry = async (req, res) => {
   try {
-    const { apiKey, name, email, phone, company, serviceInterest, message } =
-      req.body;
+    const {
+      apiKey,
+      name,
+      email,
+      phone,
+      company,
+      serviceInterest,
+      message,
+      customFields,
+    } = req.body;
 
     // 1. Defend against NoSQL/SQL Object Injection (Verify primitive String types)
     if (!apiKey || typeof apiKey !== "string") {
@@ -28,41 +36,67 @@ exports.submitEnquiry = async (req, res) => {
         .status(400)
         .json({ success: false, error: "Valid API key is required." });
     }
-    if (!name || typeof name !== "string" || name.trim().length < 2) {
+
+    // Sanitize dynamic custom fields first so they can also supply fallbacks when forms customize fields
+    const cleanCustomFields = {};
+    if (
+      customFields &&
+      typeof customFields === "object" &&
+      !Array.isArray(customFields)
+    ) {
+      for (const [rawKey, rawVal] of Object.entries(customFields)) {
+        if (rawVal === undefined || rawVal === null) continue;
+        const k = String(rawKey).trim().slice(0, 80);
+        const v =
+          typeof rawVal === "object"
+            ? JSON.stringify(rawVal).slice(0, 500)
+            : String(rawVal).trim().slice(0, 500);
+        if (k && v !== "") {
+          cleanCustomFields[k] = v;
+        }
+      }
+    }
+
+    const effectiveName =
+      name && typeof name === "string" && name.trim()
+        ? name.trim()
+        : Object.values(cleanCustomFields)[0] || "";
+
+    if (!effectiveName || effectiveName.length < 2) {
       return res.status(400).json({
         success: false,
         error: "Name is required and must contain at least 2 characters.",
       });
     }
-    if (!email || typeof email !== "string") {
-      return res.status(400).json({
-        success: false,
-        error: "Valid email is required.",
-      });
-    }
-    if (!message || typeof message !== "string" || message.trim().length < 5) {
-      return res.status(400).json({
-        success: false,
-        error: "Message must contain at least 5 characters.",
-      });
+
+    // Email is optional when a custom form omits email or makes it optional, but validated if provided
+    let cleanEmail = "";
+    if (email !== undefined && email !== null && String(email).trim() !== "") {
+      if (typeof email !== "string") {
+        return res.status(400).json({
+          success: false,
+          error: "Valid email is required.",
+        });
+      }
+      const candidateEmail = email.trim().toLowerCase().slice(0, 100);
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+      if (!emailRegex.test(candidateEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: "Please provide a valid email address.",
+        });
+      }
+      cleanEmail = candidateEmail;
     }
 
-    // 2. Format & Sanitize Inputs
-    const cleanName = name.trim().slice(0, 80);
-    const cleanEmail = email.trim().toLowerCase().slice(0, 100);
+    // 2. Format & Sanitize Remaining Inputs
+    const cleanName = effectiveName.slice(0, 80);
     const cleanCompany = (
       typeof company === "string" ? company.trim() : ""
     ).slice(0, 100);
-    const cleanMessage = message.trim().slice(0, 1500);
-
-    // Strict RFC 5322 Email regex
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    if (!emailRegex.test(cleanEmail)) {
-      return res.status(400).json({
-        success: false,
-        error: "Please provide a valid email address.",
-      });
-    }
+    const cleanMessage = (
+      typeof message === "string" ? message.trim() : ""
+    ).slice(0, 1500);
 
     // Phone is optional: Validate format only when provided
     let cleanPhone = "";
@@ -79,20 +113,13 @@ exports.submitEnquiry = async (req, res) => {
       cleanPhone = trimmedPhone;
     }
 
-    // Whitelist supported service interest categories
-    const allowedServices = [
-      "IoT & Embedded",
-      "Cloud & DevOps",
-      "Telecom & Networking",
-      "Custom Software",
-      "General Inquiry",
-    ];
-    const cleanServiceInterest = allowedServices.includes(serviceInterest)
-      ? serviceInterest
-      : "General Inquiry";
+    const cleanServiceInterest =
+      typeof serviceInterest === "string" && serviceInterest.trim()
+        ? serviceInterest.trim().slice(0, 120)
+        : "General Inquiry";
 
     // 3. Locate Organization (Cast explicitly to string to block query operator injections)
-    const org = await Organization.findOne({ apiKey: String(apiKey) });
+    const org = await Organization.findOne({ apiKey: String(apiKey).trim() });
     if (!org) {
       return res
         .status(404)
@@ -117,7 +144,7 @@ exports.submitEnquiry = async (req, res) => {
       });
     }
 
-    // 5. Persist Sanitized Lead in MongoDB
+    // 5. Persist Sanitized Lead & Custom Fields in MongoDB
     const enquiry = await Enquiry.create({
       organizationId: org._id,
       name: cleanName,
@@ -126,19 +153,28 @@ exports.submitEnquiry = async (req, res) => {
       company: cleanCompany,
       serviceInterest: cleanServiceInterest,
       message: cleanMessage,
+      customFields: cleanCustomFields,
     });
 
     // 6. Dual Email Dispatch with HTML Escaping
     const mailSender = process.env.MAIL_FROM || process.env.SMTP_USER;
 
     if (mailSender) {
+      const customFieldsHtml = Object.entries(cleanCustomFields)
+        .map(
+          ([k, v]) =>
+            `<p><strong>${sanitizeForHtml(k)}:</strong> ${sanitizeForHtml(v)}</p>`,
+        )
+        .join("");
+
       const sanitizedLead = {
         name: sanitizeForHtml(cleanName),
-        email: sanitizeForHtml(cleanEmail),
+        email: sanitizeForHtml(cleanEmail) || "Not provided",
         phone: sanitizeForHtml(cleanPhone) || "Not provided",
         company: sanitizeForHtml(cleanCompany) || "Not provided",
         serviceInterest: sanitizeForHtml(cleanServiceInterest),
-        message: sanitizeForHtml(cleanMessage),
+        message: sanitizeForHtml(cleanMessage) || "Not provided",
+        customFields: cleanCustomFields,
       };
 
       const adminMail =
@@ -153,21 +189,9 @@ exports.submitEnquiry = async (req, res) => {
                 <p><strong>Phone:</strong> ${sanitizedLead.phone}</p>
                 <p><strong>Company:</strong> ${sanitizedLead.company}</p>
                 <p><strong>Service Interest:</strong> ${sanitizedLead.serviceInterest}</p>
+                ${customFieldsHtml}
                 <p><strong>Requirements:</strong></p>
                 <p style="background: #f1f5f9; padding: 12px; border-radius: 8px;">${sanitizedLead.message}</p>
-              `,
-            };
-
-      const clientMail =
-        typeof generateClientAckEmail === "function"
-          ? generateClientAckEmail(org.name, sanitizedLead.name)
-          : {
-              subject: `Thank you for contacting ${org.name}`,
-              html: `
-                <p>Hi ${sanitizedLead.name},</p>
-                <p>Thank you for contacting <strong>${org.name}</strong>. We have received your project enquiry and will get back to you shortly.</p>
-                <br/>
-                <p>Best regards,<br/>${org.name} Team</p>
               `,
             };
 
@@ -188,20 +212,35 @@ exports.submitEnquiry = async (req, res) => {
           console.error("[Mailer] Failed sending admin email:", err.message),
         );
 
-      // 2. Send acknowledgment to the prospective client
-      transporter
-        .sendMail({
-          from: `"${org.name}" <${mailSender}>`,
-          to: cleanEmail,
-          subject: clientMail.subject,
-          html: clientMail.html,
-        })
-        .then(() =>
-          console.log(`[Mailer] Confirmation delivered to ${cleanEmail}`),
-        )
-        .catch((err) =>
-          console.error("[Mailer] Failed sending client email:", err.message),
-        );
+      // 2. Send acknowledgment to the prospective client when an email is present
+      if (cleanEmail) {
+        const clientMail =
+          typeof generateClientAckEmail === "function"
+            ? generateClientAckEmail(org.name, sanitizedLead.name)
+            : {
+                subject: `Thank you for contacting ${org.name}`,
+                html: `
+                  <p>Hi ${sanitizedLead.name},</p>
+                  <p>Thank you for contacting <strong>${org.name}</strong>. We have received your enquiry and will get back to you shortly.</p>
+                  <br/>
+                  <p>Best regards,<br/>${org.name} Team</p>
+                `,
+              };
+
+        transporter
+          .sendMail({
+            from: `"${org.name}" <${mailSender}>`,
+            to: cleanEmail,
+            subject: clientMail.subject,
+            html: clientMail.html,
+          })
+          .then(() =>
+            console.log(`[Mailer] Confirmation delivered to ${cleanEmail}`),
+          )
+          .catch((err) =>
+            console.error("[Mailer] Failed sending client email:", err.message),
+          );
+      }
     } else {
       console.warn(
         "[Mailer] MAIL_FROM or SMTP_USER missing in .env; email dispatch skipped.",
@@ -211,11 +250,7 @@ exports.submitEnquiry = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: "Enquiry submitted successfully.",
-      data: {
-        id: enquiry._id,
-        name: enquiry.name,
-        email: enquiry.email,
-      },
+      data: enquiry,
     });
   } catch (error) {
     console.error("Enquiry Submission Error:", error);

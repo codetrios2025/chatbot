@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Settings,
   HelpCircle,
   LogOut,
   Check,
@@ -9,34 +8,34 @@ import {
   Star,
   Pencil,
   Trash2,
-  Globe,
   Plus,
-  Code2,
   Search,
   ChevronLeft,
   ChevronRight,
   X,
   Lock,
   MessageSquare,
-  Mail,
-  Phone,
-  Building,
   Calendar,
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  FileSpreadsheet,
 } from "lucide-react";
 import WidgetPreview from "../components/WidgetPreview";
 import ChangePasswordModal from "../components/ChangePasswordModal";
+import LeadFormBuilder, {
+  DEFAULT_LEAD_FORM,
+} from "../components/LeadFormBuilder";
+import { exportEnquiriesToExcel } from "../utils/exportEnquiriesExcel";
 
 export default function TenantDashboard() {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("settings"); // 'enquiry' | 'faqs' | 'settings' | 'script'
+  const [activeTab, setActiveTab] = useState("settings");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   // Toast Notification State
-  const [toast, setToast] = useState(null); // { type: 'success' | 'error', message: '' }
+  const [toast, setToast] = useState(null);
 
   const showToast = (type, message) => {
     setToast({ type, message });
@@ -72,7 +71,7 @@ export default function TenantDashboard() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [showPassModal, setShowPassModal] = useState(false);
 
-  // Settings & Contact Details State
+  // Settings, Contact Details & Custom Lead Form State
   const [adminEmail, setAdminEmail] = useState("");
   const [branding, setBranding] = useState({
     botName: "",
@@ -87,6 +86,7 @@ export default function TenantDashboard() {
     address: "",
     mapUrl: "",
   });
+  const [leadForm, setLeadForm] = useState(DEFAULT_LEAD_FORM);
 
   const updateContact = (field, val) => {
     setContactDetails((prev) => ({
@@ -157,6 +157,13 @@ export default function TenantDashboard() {
           address: data.contactDetails?.address || "",
           mapUrl: data.contactDetails?.mapUrl || "",
         });
+        if (
+          data.leadForm &&
+          Array.isArray(data.leadForm.fields) &&
+          data.leadForm.fields.length > 0
+        ) {
+          setLeadForm(data.leadForm);
+        }
       }
       if (faqsRes.success) {
         setFaqs(faqsRes.data || []);
@@ -186,7 +193,6 @@ export default function TenantDashboard() {
     navigate("/login");
   };
 
-  // Update Enquiry Status
   const handleUpdateStatus = async (id, newStatus) => {
     try {
       const res = await fetch(`${API_BASE}/tenant/enquiries/${id}/status`, {
@@ -208,7 +214,6 @@ export default function TenantDashboard() {
     }
   };
 
-  // Add FAQ
   const handleAddFaq = async (e) => {
     e.preventDefault();
     if (!question.trim() || !answer.trim()) return;
@@ -245,7 +250,6 @@ export default function TenantDashboard() {
     }
   };
 
-  // Open Edit Modal
   const handleOpenEdit = (faq) => {
     setEditingFaq(faq);
     setEditQuestion(faq.question);
@@ -253,7 +257,6 @@ export default function TenantDashboard() {
     setEditKeywords((faq.keywords || []).join(", "));
   };
 
-  // Save Edit FAQ
   const handleUpdateFaq = async (e) => {
     e.preventDefault();
     if (!editQuestion.trim() || !editAnswer.trim()) return;
@@ -287,7 +290,6 @@ export default function TenantDashboard() {
     }
   };
 
-  // Toggle Default Chip
   const handleToggleChip = async (faqId) => {
     try {
       const res = await fetch(`${API_BASE}/tenant/faqs/${faqId}/toggle-chip`, {
@@ -308,7 +310,6 @@ export default function TenantDashboard() {
     }
   };
 
-  // Delete FAQ
   const handleDeleteFaq = async (faqId) => {
     if (!window.confirm("Delete this question from knowledge base?")) return;
     try {
@@ -323,7 +324,6 @@ export default function TenantDashboard() {
     }
   };
 
-  // Save Settings, Branding & Contact Details
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -335,6 +335,7 @@ export default function TenantDashboard() {
           adminEmail,
           branding,
           contactDetails,
+          leadForm,
         }),
       }).then((r) => r.json());
 
@@ -350,9 +351,12 @@ export default function TenantDashboard() {
             mapUrl: res.data.contactDetails.mapUrl || "",
           });
         }
+        if (res.data.leadForm) {
+          setLeadForm(res.data.leadForm);
+        }
         showToast(
           "success",
-          "Settings and contact details updated successfully!",
+          "Settings, contact details, and lead form updated successfully!",
         );
       } else {
         showToast("error", res.message || "Failed to update settings.");
@@ -364,7 +368,102 @@ export default function TenantDashboard() {
     }
   };
 
-  // FAQ Search Calculation
+  const getOrderedEnquiryFields = (enq) => {
+    const activeFormFields =
+      leadForm?.fields && leadForm.fields.length > 0
+        ? leadForm.fields
+        : org?.leadForm?.fields && org.leadForm.fields.length > 0
+          ? org.leadForm.fields
+          : DEFAULT_LEAD_FORM.fields;
+
+    const customObj =
+      enq.customFields && typeof enq.customFields === "object"
+        ? enq.customFields
+        : {};
+
+    const usedStandardKeys = new Set();
+    const usedCustomKeys = new Set();
+    const mapped = [];
+
+    activeFormFields.forEach((field) => {
+      let val = "";
+
+      if (
+        [
+          "name",
+          "email",
+          "phone",
+          "company",
+          "serviceInterest",
+          "message",
+        ].includes(field.name)
+      ) {
+        val = enq[field.name] || "";
+        if (val) usedStandardKeys.add(field.name);
+      }
+
+      if (!val && customObj[field.label] !== undefined) {
+        val = customObj[field.label];
+        usedCustomKeys.add(field.label);
+      } else if (!val && customObj[field.name] !== undefined) {
+        val = customObj[field.name];
+        usedCustomKeys.add(field.name);
+      }
+
+      if (val && String(val).trim() !== "") {
+        mapped.push({
+          key: field.name || field.label,
+          label: field.label,
+          type: field.type,
+          value: String(val).trim(),
+        });
+      }
+    });
+
+    const legacyStandardLabels = {
+      name: "Full Name",
+      email: "Email",
+      phone: "Phone",
+      company: "Company / Organisation",
+      serviceInterest: "Service Interest",
+      message: "Message / Requirements",
+    };
+
+    Object.entries(legacyStandardLabels).forEach(([stdKey, fallbackLabel]) => {
+      if (!usedStandardKeys.has(stdKey) && enq[stdKey]) {
+        const val = String(enq[stdKey]).trim();
+        if (val) {
+          mapped.push({
+            key: stdKey,
+            label: fallbackLabel,
+            type:
+              stdKey === "email"
+                ? "email"
+                : stdKey === "phone"
+                  ? "tel"
+                  : stdKey === "message"
+                    ? "textarea"
+                    : "text",
+            value: val,
+          });
+        }
+      }
+    });
+
+    Object.entries(customObj).forEach(([k, v]) => {
+      if (!usedCustomKeys.has(k) && v && String(v).trim() !== "") {
+        mapped.push({
+          key: k,
+          label: k,
+          type: "text",
+          value: String(v).trim(),
+        });
+      }
+    });
+
+    return mapped;
+  };
+
   const filteredFaqs = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return faqs;
@@ -383,19 +482,24 @@ export default function TenantDashboard() {
     return filteredFaqs.slice(start, start + itemsPerPage);
   }, [filteredFaqs, currentPage]);
 
-  // Enquiry Search Calculation
   const filteredEnquiries = useMemo(() => {
     const q = enquirySearch.toLowerCase().trim();
     if (!q) return enquiries;
 
-    return enquiries.filter(
-      (e) =>
+    return enquiries.filter((e) => {
+      const customVals = e.customFields
+        ? Object.values(e.customFields).join(" ").toLowerCase()
+        : "";
+      return (
         e.name?.toLowerCase().includes(q) ||
         e.email?.toLowerCase().includes(q) ||
         e.company?.toLowerCase().includes(q) ||
         e.phone?.includes(q) ||
-        e.message?.toLowerCase().includes(q),
-    );
+        e.serviceInterest?.toLowerCase().includes(q) ||
+        e.message?.toLowerCase().includes(q) ||
+        customVals.includes(q)
+      );
+    });
   }, [enquiries, enquirySearch]);
 
   if (loading) {
@@ -501,7 +605,7 @@ export default function TenantDashboard() {
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
-              Branding & Identity
+              Branding & Form
             </button>
             <button
               onClick={() => setActiveTab("script")}
@@ -539,15 +643,16 @@ export default function TenantDashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-bold text-slate-900">
-                  Customer Enquiries ({filteredEnquiries.length})
+                  {leadForm?.formTitle || "Customer Enquiries"} (
+                  {filteredEnquiries.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Leads and queries submitted through your website chatbot
-                  widget.
+                  Leads and queries displayed according to your configured
+                  chatbot form fields.
                 </p>
               </div>
 
-              <div className="flex w-full sm:w-auto items-center gap-2">
+              <div className="flex flex-wrap w-full sm:w-auto items-center gap-2">
                 <div className="relative min-w-0 flex-1 sm:flex-none">
                   <Search
                     size={15}
@@ -561,6 +666,21 @@ export default function TenantDashboard() {
                     className="w-full sm:w-52 text-xs bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 outline-none focus:border-blue-500"
                   />
                 </div>
+                <button
+                  onClick={() =>
+                    exportEnquiriesToExcel(
+                      { ...org, leadForm },
+                      filteredEnquiries,
+                      showToast,
+                    )
+                  }
+                  disabled={filteredEnquiries.length === 0}
+                  className="min-h-10 inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold transition disabled:opacity-40 whitespace-nowrap"
+                  title="Export enquiries to Excel (.xls)"
+                >
+                  <FileSpreadsheet size={15} />
+                  <span>Export Excel</span>
+                </button>
                 <button
                   onClick={loadEnquiries}
                   className="min-h-10 min-w-10 shrink-0 p-2 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition"
@@ -592,91 +712,122 @@ export default function TenantDashboard() {
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredEnquiries.map((enq) => (
-                  <div
-                    key={enq._id}
-                    className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 lg:p-5 shadow-xs hover:border-slate-300 transition space-y-3 min-w-0"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="font-bold text-sm text-slate-900">
-                          {enq.name}
-                        </span>
-                        {enq.serviceInterest && (
-                          <span className="bg-blue-50 text-blue-700 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-blue-200/60">
-                            {enq.serviceInterest}
+                {filteredEnquiries.map((enq) => {
+                  const orderedFields = getOrderedEnquiryFields(enq);
+                  const primaryField = orderedFields[0];
+                  const detailFields = orderedFields.filter(
+                    (f, i) => i !== 0 && f.type !== "textarea",
+                  );
+                  const longTextFields = orderedFields.filter(
+                    (f) => f.type === "textarea",
+                  );
+
+                  return (
+                    <div
+                      key={enq._id}
+                      className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 lg:p-5 shadow-xs hover:border-slate-300 transition space-y-3 min-w-0"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="font-bold text-sm text-slate-900">
+                            {primaryField ? primaryField.value : enq.name}
                           </span>
-                        )}
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase ${
-                            enq.status === "RESOLVED"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : enq.status === "CONTACTED"
-                                ? "bg-purple-50 text-purple-700 border border-purple-200"
-                                : "bg-amber-50 text-amber-700 border border-amber-200"
-                          }`}
-                        >
-                          {enq.status || "NEW"}
+                          {primaryField &&
+                            primaryField.label !== "Full Name" && (
+                              <span className="text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                                {primaryField.label}
+                              </span>
+                            )}
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase ${
+                              enq.status?.toUpperCase() === "RESOLVED"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : enq.status?.toUpperCase() === "CONTACTED"
+                                  ? "bg-purple-50 text-purple-700 border border-purple-200"
+                                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                            }`}
+                          >
+                            {enq.status || "NEW"}
+                          </span>
+                        </div>
+
+                        <span className="text-[11px] text-slate-400 flex items-center gap-1 break-words">
+                          <Calendar size={12} />
+                          {new Date(enq.createdAt).toLocaleString("en-GB")}
                         </span>
                       </div>
 
-                      <span className="text-[11px] text-slate-400 flex items-center gap-1 break-words">
-                        <Calendar size={12} />
-                        {new Date(enq.createdAt).toLocaleString("en-GB")}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-slate-600">
-                      <a
-                        href={`mailto:${enq.email}`}
-                        className="min-w-0 break-all flex items-center gap-1.5 text-blue-600 hover:underline"
-                      >
-                        <Mail size={13} className="text-slate-400" />
-                        {enq.email}
-                      </a>
-                      {enq.phone && (
-                        <a
-                          href={`tel:${enq.phone}`}
-                          className="flex items-center gap-1.5 text-slate-700 hover:text-slate-900"
-                        >
-                          <Phone size={13} className="text-slate-400" />
-                          {enq.phone}
-                        </a>
+                      {detailFields.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {detailFields.map((item) => (
+                            <div
+                              key={item.key}
+                              className="bg-slate-50/80 border border-slate-100 rounded-xl px-3 py-2 min-w-0"
+                            >
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                {item.label}
+                              </p>
+                              {item.type === "email" ? (
+                                <a
+                                  href={`mailto:${item.value}`}
+                                  className="text-xs font-medium text-blue-600 hover:underline break-all"
+                                >
+                                  {item.value}
+                                </a>
+                              ) : item.type === "tel" ? (
+                                <a
+                                  href={`tel:${item.value}`}
+                                  className="text-xs font-medium text-slate-800 hover:text-blue-600"
+                                >
+                                  {item.value}
+                                </a>
+                              ) : (
+                                <p className="text-xs font-medium text-slate-800 break-words">
+                                  {item.value}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       )}
-                      {enq.company && (
-                        <span className="flex items-center gap-1.5 text-slate-600">
-                          <Building size={13} className="text-slate-400" />
-                          {enq.company}
-                        </span>
-                      )}
-                    </div>
 
-                    <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
-                      {enq.message}
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
-                      <span className="break-all">ID: {enq._id}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-500">
-                          Status:
-                        </span>
-                        <select
-                          value={enq.status || "NEW"}
-                          onChange={(e) =>
-                            handleUpdateStatus(enq._id, e.target.value)
-                          }
-                          className="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none text-slate-700"
+                      {longTextFields.map((item) => (
+                        <div
+                          key={item.key}
+                          className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-1"
                         >
-                          <option value="NEW">NEW</option>
-                          <option value="CONTACTED">CONTACTED</option>
-                          <option value="RESOLVED">RESOLVED</option>
-                          <option value="CLOSED">CLOSED</option>
-                        </select>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            {item.label}
+                          </p>
+                          <p className="text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed">
+                            {item.value}
+                          </p>
+                        </div>
+                      ))}
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+                        <span className="break-all">ID: {enq._id}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-500">
+                            Status:
+                          </span>
+                          <select
+                            value={(enq.status || "NEW").toUpperCase()}
+                            onChange={(e) =>
+                              handleUpdateStatus(enq._id, e.target.value)
+                            }
+                            className="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none text-slate-700"
+                          >
+                            <option value="NEW">NEW</option>
+                            <option value="CONTACTED">CONTACTED</option>
+                            <option value="RESOLVED">RESOLVED</option>
+                            <option value="CLOSED">CLOSED</option>
+                          </select>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -923,14 +1074,13 @@ export default function TenantDashboard() {
           </div>
         )}
 
-        {/* Branding & Identity + Contact Details Tab */}
+        {/* Branding, Identity, Contact Details & Custom Lead Form Tab */}
         {activeTab === "settings" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <form
               onSubmit={handleSaveSettings}
               className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5"
             >
-              {/* Branding Section */}
               <div className="space-y-4">
                 <h2 className="text-sm font-bold text-slate-900 pb-2 border-b border-slate-100">
                   Theme & Identity Settings
@@ -1027,7 +1177,6 @@ export default function TenantDashboard() {
                 </div>
               </div>
 
-              {/* Public Contact Details Section */}
               <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-3.5">
                 <div>
                   <h3 className="text-xs font-bold text-slate-800">
@@ -1093,6 +1242,8 @@ export default function TenantDashboard() {
                   />
                 </div>
               </div>
+
+              <LeadFormBuilder leadForm={leadForm} onChange={setLeadForm} />
 
               <button
                 type="submit"

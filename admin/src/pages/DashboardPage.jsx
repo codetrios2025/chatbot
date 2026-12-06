@@ -14,6 +14,7 @@ import CreateOrgModal from "../components/CreateOrgModal";
 import EditOrgModal from "../components/EditOrgModal";
 import EmbedCodeModal from "../components/EmbedCodeModal";
 import PaymentModal from "../components/PaymentModal";
+import OrgEnquiriesModal from "../components/OrgEnquiriesModal";
 
 export default function DashboardPage() {
   const {
@@ -29,6 +30,7 @@ export default function DashboardPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingOrg, setEditingOrg] = useState(null);
   const [paymentOrg, setPaymentOrg] = useState(null);
+  const [enquiriesOrg, setEnquiriesOrg] = useState(null);
   const [embedModalSnippet, setEmbedModalSnippet] = useState(null);
 
   // Toast State
@@ -57,13 +59,10 @@ export default function DashboardPage() {
   };
 
   const handleUpdated = (updatedOrg) => {
-    // 1. Immediately replace in memory so UI updates instantly
     if (updateOrgInState) {
       updateOrgInState(updatedOrg);
     }
-    // 2. Close edit modal
     setEditingOrg(null);
-    // 3. Trigger background re-fetch for database consistency
     reload();
     showToast(
       "success",
@@ -166,6 +165,8 @@ export default function DashboardPage() {
             onGetCode={handleOpenSnippet}
             onEditOrg={(org) => setEditingOrg(org)}
             onOpenPayment={(org) => setPaymentOrg(org)}
+            onOpenEnquiries={(org) => setEnquiriesOrg(org)}
+            onReload={reload}
             showToast={showToast}
           />
         )}
@@ -195,6 +196,14 @@ export default function DashboardPage() {
             reload();
             showToast("success", "Subscription renewed successfully!");
           }}
+        />
+      )}
+
+      {enquiriesOrg && (
+        <OrgEnquiriesModal
+          org={enquiriesOrg}
+          onClose={() => setEnquiriesOrg(null)}
+          showToast={showToast}
         />
       )}
 

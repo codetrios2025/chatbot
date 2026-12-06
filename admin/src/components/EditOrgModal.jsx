@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { X, Check, Loader2, ShieldCheck, Calendar } from "lucide-react";
+import { X, Check, Loader2, ShieldCheck } from "lucide-react";
 import WidgetPreview from "./WidgetPreview";
+import LeadFormBuilder, { DEFAULT_LEAD_FORM } from "./LeadFormBuilder";
 import { adminApi } from "../api/client";
 
 export default function EditOrgModal({ org, onClose, onUpdated }) {
-  // Format ISO date string to YYYY-MM-DD for <input type="date" />
   const formatInitialDate = (dateVal) => {
     if (!dateVal) return "";
     const d = new Date(dateVal);
@@ -29,6 +29,12 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
       address: org.contactDetails?.address || "",
       mapUrl: org.contactDetails?.mapUrl || "",
     },
+    leadForm:
+      org.leadForm &&
+      Array.isArray(org.leadForm.fields) &&
+      org.leadForm.fields.length > 0
+        ? org.leadForm
+        : DEFAULT_LEAD_FORM,
     subscription: {
       plan: org.subscription?.plan
         ? org.subscription.plan.toUpperCase()
@@ -46,12 +52,14 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
       branding: { ...prev.branding, [field]: val },
     }));
   };
+
   const updateContact = (field, val) => {
     setFormData((prev) => ({
       ...prev,
       contactDetails: { ...prev.contactDetails, [field]: val },
     }));
   };
+
   const updateSubscription = (field, val) => {
     setFormData((prev) => ({
       ...prev,
@@ -59,17 +67,6 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
     }));
   };
 
-  // Quick duration extension helper
-  const handleExtendDuration = (days) => {
-    const baseDate = formData.subscription.expiresAt
-      ? new Date(formData.subscription.expiresAt)
-      : new Date();
-    const future = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
-    updateSubscription("expiresAt", future.toISOString().split("T")[0]);
-  };
-
-  // Compute days remaining
-  // 1. Calculate remaining days consistently based on local date
   const calculateDaysLeft = () => {
     if (!formData.subscription.expiresAt) return 0;
 
@@ -78,7 +75,6 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
       .map(Number);
 
     const now = new Date();
-    // Normalize both to midnight local time
     const startOfToday = new Date(
       now.getFullYear(),
       now.getMonth(),
@@ -96,94 +92,15 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
 
   const daysLeft = calculateDaysLeft();
 
-  const handleSubmitold = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-
-    const payload = {
-      name: formData.name.trim(),
-      adminEmail: formData.adminEmail.trim().toLowerCase(),
-      allowedDomains: formData.allowedDomains
-        .split(",")
-        .map((d) => d.trim())
-        .filter(Boolean),
-      branding: formData.branding,
-      subscription: {
-        plan: formData.subscription.plan,
-        isActive: Boolean(formData.subscription.isActive),
-        expiresAt: formData.subscription.expiresAt
-          ? new Date(formData.subscription.expiresAt)
-          : undefined,
-      },
-    };
-
-    try {
-      const res = await adminApi.updateOrganization(org._id, payload);
-      if (res.success) {
-        onUpdated(res.data);
-      } else {
-        alert(res.message || "Update failed");
-      }
-    } catch (err) {
-      alert(err.message || "Failed to update organization");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSubmit2 = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-
-    // If date is "2026-11-06", ensure it is treated as a full UTC/local timestamp
-    let parsedExpiry = undefined;
-    if (formData.subscription.expiresAt) {
-      // End of day UTC
-      parsedExpiry = new Date(
-        `${formData.subscription.expiresAt}T23:59:59.999Z`,
-      );
-    }
-
-    const payload = {
-      name: formData.name.trim(),
-      adminEmail: formData.adminEmail.trim().toLowerCase(),
-      allowedDomains: formData.allowedDomains
-        .split(",")
-        .map((d) => d.trim())
-        .filter(Boolean),
-      branding: formData.branding,
-      subscription: {
-        plan: formData.subscription.plan,
-        isActive: Boolean(formData.subscription.isActive),
-        expiresAt: parsedExpiry ? parsedExpiry.toISOString() : undefined,
-      },
-    };
-
-    try {
-      const res = await adminApi.updateOrganization(org._id, payload);
-      if (res.success) {
-        onUpdated(res.data);
-      } else {
-        alert(res.message || "Update failed");
-      }
-    } catch (err) {
-      alert(err.message || "Failed to update organization");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
 
     let parsedExpiry = undefined;
     if (formData.subscription.expiresAt) {
-      // Split YYYY-MM-DD
       const [year, month, day] = formData.subscription.expiresAt
         .split("-")
         .map(Number);
-      // Construct a Date object in local time and set to local 23:59:59
       const localDate = new Date(year, month - 1, day, 23, 59, 59, 999);
       parsedExpiry = localDate.toISOString();
     }
@@ -202,6 +119,7 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
         address: formData.contactDetails.address.trim(),
         mapUrl: formData.contactDetails.mapUrl.trim(),
       },
+      leadForm: formData.leadForm,
       subscription: {
         plan: formData.subscription.plan,
         isActive: Boolean(formData.subscription.isActive),
@@ -347,29 +265,6 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
                 <label className="text-[11px] font-semibold text-slate-600">
                   Expiration Date
                 </label>
-                <div className="flex gap-1 text-[10px]">
-                  {/* <button
-                    type="button"
-                    onClick={() => handleExtendDuration(7)}
-                    className="text-blue-600 hover:underline px-1"
-                  >
-                    +7d
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExtendDuration(30)}
-                    className="text-blue-600 hover:underline px-1"
-                  >
-                    +30d
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExtendDuration(365)}
-                    className="text-blue-600 hover:underline px-1"
-                  >
-                    +1y
-                  </button> */}
-                </div>
               </div>
               <input
                 type="date"
@@ -440,6 +335,7 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
               onChange={(e) => updateBranding("welcomeMessage", e.target.value)}
             />
           </div>
+
           {/* Contact Details Card */}
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-3">
             <h3 className="text-xs font-bold text-slate-800">
@@ -500,6 +396,15 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
               />
             </div>
           </div>
+
+          {/* Custom Lead / Quote Form Builder */}
+          <LeadFormBuilder
+            leadForm={formData.leadForm}
+            onChange={(updatedForm) =>
+              setFormData((prev) => ({ ...prev, leadForm: updatedForm }))
+            }
+          />
+
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-3 border-t border-slate-100">
             <button
               type="button"

@@ -1,5 +1,5 @@
-// src/models/Enquiry.js
 const mongoose = require("mongoose");
+
 const enquirySchema = new mongoose.Schema(
   {
     organizationId: {
@@ -9,25 +9,33 @@ const enquirySchema = new mongoose.Schema(
       index: true,
     },
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, lowercase: true, trim: true },
-    company: { type: String, trim: true },
+    email: { type: String, lowercase: true, trim: true, default: "" },
+    company: { type: String, trim: true, default: "" },
     serviceInterest: {
       type: String,
-      enum: [
-        "IoT & Embedded",
-        "Cloud & DevOps",
-        "Telecom & Networking",
-        "Custom Software",
-        "General Inquiry",
-      ],
+      trim: true,
       default: "General Inquiry",
     },
-    phone: { type: String, trim: true },
-    message: { type: String, required: true },
+    phone: { type: String, trim: true, default: "" },
+    message: { type: String, trim: true, default: "" },
+    customFields: {
+      type: Map,
+      of: String,
+      default: {},
+    },
     status: {
       type: String,
-      enum: ["new", "contacted", "qualified", "closed"],
-      default: "new",
+      enum: [
+        "NEW",
+        "CONTACTED",
+        "RESOLVED",
+        "CLOSED",
+        "new",
+        "contacted",
+        "qualified",
+        "closed",
+      ],
+      default: "NEW",
     },
   },
   { timestamps: true },

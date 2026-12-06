@@ -1,56 +1,6 @@
 const Organization = require("../models/Organization");
 const FAQ = require("../models/FAQ");
-
-// Bootstrap initialization endpoint
-exports.initWidgetold = async (req, res) => {
-  try {
-    const { apiKey } = req.query;
-    if (!apiKey) {
-      return res.status(400).json({ error: "Missing API key" });
-    }
-
-    const org = await Organization.findOne({ apiKey }).select(
-      "+allowedDomains",
-    );
-    if (!org) {
-      return res.status(404).json({ error: "Invalid API key" });
-    }
-
-    // Subscription & Active Guard
-    if (!org.isChatbotEnabled()) {
-      return res.status(403).json({
-        active: false,
-        message: "Chatbot service inactive or subscription expired.",
-      });
-    }
-
-    // Optional Domain Referrer Verification for extra security
-    const origin = req.get("origin") || req.get("referer");
-    if (org.allowedDomains && org.allowedDomains.length > 0 && origin) {
-      const urlHost = new URL(origin).hostname;
-      const isAllowed = org.allowedDomains.some((d) => urlHost.endsWith(d));
-      if (!isAllowed) {
-        return res
-          .status(403)
-          .json({ active: false, message: "Unauthorized domain" });
-      }
-    }
-
-    // Fetch initial predefined FAQs
-    const faqs = await FAQ.find({ organizationId: org._id })
-      .select("question answer")
-      .limit(20);
-
-    res.json({
-      active: true,
-      branding: org.branding,
-      organizationName: org.name,
-      faqs,
-    });
-  } catch (error) {
-    res.status(500).json({ error: "Server error initializing widget" });
-  }
-};
+const Enquiry = require("../models/Enquiry");
 
 exports.initWidget = async (req, res) => {
   try {
@@ -60,22 +10,15 @@ exports.initWidget = async (req, res) => {
       return res.status(400).json({ active: false, error: "Missing API key" });
     }
 
-    // 1. Fetch organization
-    // const org = await Organization.findOne({ apiKey });
-    // if (!org) {
-    //   return res.status(404).json({ active: false, error: "Invalid API key" });
-    // }
-
     const org = await Organization.findOne({ apiKey });
     if (!org || !org.isSubscriptionValid()) {
       return res.status(403).json({
-        success: false,
+        active: false,
         reply:
           "This chatbot service is currently inactive. Please contact the site administrator.",
       });
     }
 
-    // 2. Safe Subscription Check (handles missing methods or undefined dates)
     const isActive = Boolean(org.subscription?.isActive);
     const expiresAt = org.subscription?.expiresAt
       ? new Date(org.subscription.expiresAt)
@@ -89,7 +32,6 @@ exports.initWidget = async (req, res) => {
       });
     }
 
-    // 3. Domain Check - bypass if testing locally (file:// or localhost)
     const origin = req.get("origin") || req.get("referer");
     if (
       org.allowedDomains &&
@@ -118,7 +60,6 @@ exports.initWidget = async (req, res) => {
       }
     }
 
-    // 4. Fetch FAQs safely
     let faqs = [];
     try {
       faqs = await FAQ.find({ organizationId: org._id })
@@ -133,7 +74,6 @@ exports.initWidget = async (req, res) => {
       );
     }
 
-    // 5. Always return clean config defaults
     return res.status(200).json({
       active: true,
       branding: {
@@ -150,6 +90,7 @@ exports.initWidget = async (req, res) => {
         address: org.contactDetails?.address || "",
         mapUrl: org.contactDetails?.mapUrl || "",
       },
+      leadForm: org.leadForm || null,
       organizationName: org.name,
       faqs: faqs || [],
     });
@@ -159,7 +100,6 @@ exports.initWidget = async (req, res) => {
   }
 };
 
-// Query resolution endpoint (Fuzzy match / Text match)
 exports.askQuestion = async (req, res) => {
   try {
     const { apiKey, query } = req.body;
@@ -169,13 +109,11 @@ exports.askQuestion = async (req, res) => {
       return res.status(403).json({ error: "Chatbot unavailable" });
     }
 
-    // Step 1: Text search match
     let match = await FAQ.findOne(
       { organizationId: org._id, $text: { $search: query } },
       { score: { $meta: "textScore" } },
     ).sort({ score: { $meta: "textScore" } });
 
-    // Step 2: Fallback regex match if no strict index score
     if (!match) {
       match = await FAQ.findOne({
         organizationId: org._id,
@@ -196,5 +134,142 @@ exports.askQuestion = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: "Failed to process question" });
+  }
+};
+
+exports.submitEnquiryold = async (req, res) => {
+  try {
+    const {
+      apiKey,
+      name,
+      email,
+      phone,
+      company,
+      serviceInterest,
+      message,
+      customFields,
+    } = req.body;
+
+    if (!apiKey) {
+      return res
+        .status(400)
+        .json({ success: false, message: "API key is required." });
+    }
+
+    const org = await Organization.findOne({ apiKey });
+    if (!org || !org.isSubscriptionValid()) {
+      return res
+        .status(403)
+        .json({ success: false, message: "Service inactive or invalid key." });
+    }
+
+    const safeName =
+      (name && name.trim()) ||
+      (customFields && Object.values(customFields)[0]) ||
+      "Website Visitor";
+
+    const enquiry = await Enquiry.create({
+      organizationId: org._id,
+      name: String(safeName).trim(),
+      email: email ? String(email).trim().toLowerCase() : "",
+      phone: phone ? String(phone).trim() : "",
+      company: company ? String(company).trim() : "",
+      serviceInterest: serviceInterest
+        ? String(serviceInterest).trim()
+        : "General Inquiry",
+      message: message ? String(message).trim() : "",
+      customFields:
+        customFields && typeof customFields === "object" ? customFields : {},
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Enquiry submitted successfully.",
+      data: enquiry,
+    });
+  } catch (error) {
+    console.error("Enquiry submission error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to submit enquiry.",
+    });
+  }
+};
+
+exports.submitEnquiry = async (req, res) => {
+  try {
+    const {
+      apiKey,
+      name,
+      email,
+      phone,
+      company,
+      serviceInterest,
+      message,
+      customFields,
+    } = req.body;
+
+    if (!apiKey || typeof apiKey !== "string" || !apiKey.trim()) {
+      return res
+        .status(400)
+        .json({ success: false, message: "API key is required." });
+    }
+
+    const org = await Organization.findOne({ apiKey: apiKey.trim() });
+    if (!org || !org.isSubscriptionValid()) {
+      return res
+        .status(403)
+        .json({ success: false, message: "Service inactive or invalid key." });
+    }
+
+    // Normalize customFields into a clean plain object (e.g., { Budget: "$10,000" })
+    const normalizedCustomFields = {};
+    if (
+      customFields &&
+      typeof customFields === "object" &&
+      !Array.isArray(customFields)
+    ) {
+      for (const [rawKey, rawVal] of Object.entries(customFields)) {
+        if (rawVal === undefined || rawVal === null) continue;
+        const key = String(rawKey).trim();
+        const val =
+          typeof rawVal === "object"
+            ? JSON.stringify(rawVal)
+            : String(rawVal).trim();
+        if (key && val !== "") {
+          normalizedCustomFields[key] = val;
+        }
+      }
+    }
+
+    const safeName =
+      (name && String(name).trim()) ||
+      Object.values(normalizedCustomFields)[0] ||
+      "Website Visitor";
+
+    const enquiry = await Enquiry.create({
+      organizationId: org._id,
+      name: safeName,
+      email: email ? String(email).trim().toLowerCase() : "",
+      phone: phone ? String(phone).trim() : "",
+      company: company ? String(company).trim() : "",
+      serviceInterest: serviceInterest
+        ? String(serviceInterest).trim()
+        : "General Inquiry",
+      message: message ? String(message).trim() : "",
+      customFields: normalizedCustomFields,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Enquiry submitted successfully.",
+      data: enquiry,
+    });
+  } catch (error) {
+    console.error("Enquiry submission error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to submit enquiry.",
+    });
   }
 };
