@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Plus, Trash2, Sparkles } from "lucide-react";
 
 export const DEFAULT_LEAD_FORM = {
@@ -173,9 +173,28 @@ const PRESETS = {
   },
 };
 
+function parseOptionsString(raw) {
+  return String(raw || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export default function LeadFormBuilder({ leadForm, onChange }) {
   const current =
     leadForm && Array.isArray(leadForm.fields) ? leadForm : DEFAULT_LEAD_FORM;
+
+  // Store raw text per dropdown field index so commas & spaces aren't eaten while typing
+  const [optionDrafts, setOptionDrafts] = useState(() =>
+    (current.fields || []).map((f) => (f.options || []).join(", ")),
+  );
+
+  // Sync drafts if a preset is clicked or external leadForm changes
+  useEffect(() => {
+    setOptionDrafts(
+      (current.fields || []).map((f) => (f.options || []).join(", ")),
+    );
+  }, [current.formTitle, current.fields?.length]);
 
   const updateMeta = (key, val) => {
     onChange({ ...current, [key]: val });
@@ -201,29 +220,52 @@ export default function LeadFormBuilder({ leadForm, onChange }) {
     onChange({ ...current, fields: updated });
   };
 
+  const handleOptionsTextChange = (index, rawText) => {
+    setOptionDrafts((prev) => {
+      const next = [...prev];
+      next[index] = rawText;
+      return next;
+    });
+
+    const updated = [...current.fields];
+    updated[index] = {
+      ...updated[index],
+      options: parseOptionsString(rawText),
+    };
+    onChange({ ...current, fields: updated });
+  };
+
   const addField = () => {
     const nextIdx = current.fields.length + 1;
+    const newField = {
+      name: `custom_field_${nextIdx}`,
+      label: "New Field",
+      type: "text",
+      placeholder: "Enter details...",
+      required: false,
+      options: [],
+    };
+    setOptionDrafts((prev) => [...prev, ""]);
     onChange({
       ...current,
-      fields: [
-        ...current.fields,
-        {
-          name: `custom_field_${nextIdx}`,
-          label: "New Field",
-          type: "text",
-          placeholder: "Enter details...",
-          required: false,
-          options: [],
-        },
-      ],
+      fields: [...current.fields, newField],
     });
   };
 
   const removeField = (index) => {
+    setOptionDrafts((prev) => prev.filter((_, i) => i !== index));
     onChange({
       ...current,
       fields: current.fields.filter((_, i) => i !== index),
     });
+  };
+
+  const applyPreset = (presetKey) => {
+    const preset = PRESETS[presetKey];
+    setOptionDrafts(
+      (preset.fields || []).map((f) => (f.options || []).join(", ")),
+    );
+    onChange(preset);
   };
 
   return (
@@ -245,21 +287,21 @@ export default function LeadFormBuilder({ leadForm, onChange }) {
           </span>
           <button
             type="button"
-            onClick={() => onChange(PRESETS.school)}
+            onClick={() => applyPreset("school")}
             className="px-2 py-1 text-[10px] font-semibold bg-white border border-slate-200 hover:border-blue-500 hover:text-blue-600 rounded-md transition"
           >
             School
           </button>
           <button
             type="button"
-            onClick={() => onChange(PRESETS.agency)}
+            onClick={() => applyPreset("agency")}
             className="px-2 py-1 text-[10px] font-semibold bg-white border border-slate-200 hover:border-blue-500 hover:text-blue-600 rounded-md transition"
           >
             IT / Agency
           </button>
           <button
             type="button"
-            onClick={() => onChange(PRESETS.clinic)}
+            onClick={() => applyPreset("clinic")}
             className="px-2 py-1 text-[10px] font-semibold bg-white border border-slate-200 hover:border-blue-500 hover:text-blue-600 rounded-md transition"
           >
             Clinic
@@ -364,22 +406,25 @@ export default function LeadFormBuilder({ leadForm, onChange }) {
             </div>
 
             {field.type === "select" ? (
-              <input
-                type="text"
-                value={(field.options || []).join(", ")}
-                onChange={(e) =>
-                  updateField(
-                    idx,
-                    "options",
-                    e.target.value
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  )
-                }
-                placeholder="Dropdown options (comma separated): Nursery, Class 1, Class 2..."
-                className="w-full text-[11px] border border-blue-200 bg-blue-50/40 rounded-md p-1.5 outline-none focus:border-blue-500"
-              />
+              <div className="space-y-1">
+                <input
+                  type="text"
+                  value={
+                    optionDrafts[idx] !== undefined
+                      ? optionDrafts[idx]
+                      : (field.options || []).join(", ")
+                  }
+                  onChange={(e) => handleOptionsTextChange(idx, e.target.value)}
+                  placeholder="Type comma-separated options, e.g. Web App, Mobile App, AI Chatbot"
+                  className="w-full text-[11px] border border-blue-200 bg-blue-50/40 rounded-md p-1.5 outline-none focus:border-blue-500"
+                />
+                {(field.options || []).length > 0 && (
+                  <p className="text-[10px] text-slate-500">
+                    Options ({field.options.length}):{" "}
+                    {field.options.join(" • ")}
+                  </p>
+                )}
+              </div>
             ) : (
               <input
                 type="text"
