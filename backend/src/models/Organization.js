@@ -2,6 +2,14 @@ const mongoose = require("mongoose");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 
+const AI_DRAFT_LIMIT_BY_CYCLE = {
+  trial: 5,
+  monthly: 10,
+  quarterly: 20,
+  "half-yearly": 30,
+  annual: 50,
+};
+
 const paymentHistorySchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   currency: { type: String, default: "INR" },
@@ -29,6 +37,20 @@ const formFieldSchema = new mongoose.Schema(
     placeholder: { type: String, default: "" },
     required: { type: Boolean, default: false },
     options: [{ type: String, trim: true }],
+  },
+  { _id: false },
+);
+
+const aiDraftUsageSchema = new mongoose.Schema(
+  {
+    used: { type: Number, default: 0, min: 0 },
+    limit: { type: Number, default: 5, min: 0 },
+    cycleKey: {
+      type: String,
+      enum: ["trial", "monthly", "quarterly", "half-yearly", "annual"],
+      default: "trial",
+    },
+    updatedAt: { type: Date, default: Date.now },
   },
   { _id: false },
 );
@@ -134,9 +156,27 @@ const organizationSchema = new mongoose.Schema(
     subscription: {
       plan: {
         type: String,
-        enum: ["TRIAL", "PREMIUM", "trial", "premium"],
+        enum: [
+          "TRIAL",
+          "STARTER",
+          "GROWTH",
+          "PRO",
+          "PREMIUM",
+          "ENTERPRISE",
+          "trial",
+          "starter",
+          "growth",
+          "pro",
+          "premium",
+          "enterprise",
+        ],
         default: "TRIAL",
         uppercase: true,
+      },
+      billingCycle: {
+        type: String,
+        enum: ["trial", "monthly", "quarterly", "half-yearly", "annual"],
+        default: "trial",
       },
       isActive: { type: Boolean, default: true },
       trialStartedAt: { type: Date, default: Date.now },
@@ -145,6 +185,15 @@ const organizationSchema = new mongoose.Schema(
         default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
       warningEmailSent: { type: Boolean, default: false },
+      aiDraftUsage: {
+        type: aiDraftUsageSchema,
+        default: () => ({
+          used: 0,
+          limit: 5,
+          cycleKey: "trial",
+          updatedAt: new Date(),
+        }),
+      },
       paymentHistory: [paymentHistorySchema],
     },
     resetPasswordToken: String,
@@ -154,11 +203,31 @@ const organizationSchema = new mongoose.Schema(
 );
 
 organizationSchema.pre("save", async function () {
-  if (!this.isModified("password")) {
-    return;
+  if (this.isModified("password")) {
+    const salt = await bcrypt.genSalt(10);
+    this.password = await bcrypt.hash(this.password, salt);
   }
-  const salt = await bcrypt.genSalt(10);
-  this.password = await bcrypt.hash(this.password, salt);
+
+  if (this.subscription) {
+    const cycleKey = this.subscription.billingCycle || "trial";
+    const expectedLimit = AI_DRAFT_LIMIT_BY_CYCLE[cycleKey] ?? 5;
+
+    if (!this.subscription.aiDraftUsage) {
+      this.subscription.aiDraftUsage = {
+        used: 0,
+        limit: expectedLimit,
+        cycleKey,
+        updatedAt: new Date(),
+      };
+    } else if (this.isModified("subscription.billingCycle")) {
+      this.subscription.aiDraftUsage.cycleKey = cycleKey;
+      this.subscription.aiDraftUsage.limit = expectedLimit;
+      this.subscription.aiDraftUsage.used = 0;
+      this.subscription.aiDraftUsage.updatedAt = new Date();
+    } else if (!this.subscription.aiDraftUsage.limit) {
+      this.subscription.aiDraftUsage.limit = expectedLimit;
+    }
+  }
 });
 
 organizationSchema.methods.comparePassword = async function (enteredPassword) {

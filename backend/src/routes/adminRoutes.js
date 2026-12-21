@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const adminController = require("../controllers/adminController");
+const faqAiController = require("../controllers/faqAiController");
 const { protect, authorize } = require("../middlewares/authMiddleware");
 
 // Apply protection to all routes in this router
@@ -84,6 +85,12 @@ router.get(
 router.get(
   "/organizations/:id/scrape-status/:jobId",
   adminController.getScrapeJobStatus,
+);
+
+router.post(
+  "/organizations/:id/faqs/generate-answer",
+  authorize("superadmin", "admin"),
+  faqAiController.generateFaqAnswer,
 );
 
 module.exports = router;

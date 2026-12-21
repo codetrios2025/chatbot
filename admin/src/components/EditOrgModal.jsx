@@ -4,6 +4,15 @@ import WidgetPreview from "./WidgetPreview";
 import LeadFormBuilder, { DEFAULT_LEAD_FORM } from "./LeadFormBuilder";
 import { adminApi } from "../api/client";
 
+const PLAN_TIERS = [
+  { value: "TRIAL", label: "Trial (1 site)" },
+  { value: "STARTER", label: "Starter (1 site)" },
+  { value: "GROWTH", label: "Growth (up to 3 sites)" },
+  { value: "PRO", label: "Pro (up to 10 sites)" },
+  { value: "PREMIUM", label: "Premium (up to 10 sites)" },
+  { value: "ENTERPRISE", label: "Enterprise (up to 25 sites)" },
+];
+
 export default function EditOrgModal({ org, onClose, onUpdated }) {
   const formatInitialDate = (dateVal) => {
     if (!dateVal) return "";
@@ -39,6 +48,7 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
       plan: org.subscription?.plan
         ? org.subscription.plan.toUpperCase()
         : "TRIAL",
+      billingCycle: org.subscription?.billingCycle || "trial",
       isActive: org.subscription?.isActive ?? true,
       expiresAt: formatInitialDate(org.subscription?.expiresAt),
     },
@@ -122,6 +132,7 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
       leadForm: formData.leadForm,
       subscription: {
         plan: formData.subscription.plan,
+        billingCycle: formData.subscription.billingCycle,
         isActive: Boolean(formData.subscription.isActive),
         expiresAt: parsedExpiry,
       },
@@ -143,20 +154,24 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-4xl w-full p-3 sm:p-4 lg:p-6 shadow-2xl flex flex-col md:flex-row gap-4 sm:gap-6 lg:gap-8 max-h-[90vh] overflow-y-auto min-w-0">
-        {/* Left Form */}
-        <form onSubmit={handleSubmit} className="flex-1 min-w-0 space-y-4">
-          <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+      <div className="relative bg-white rounded-2xl max-w-4xl w-full p-3 sm:p-4 lg:p-6 shadow-2xl flex flex-col md:flex-row gap-4 sm:gap-6 lg:gap-8 max-h-[90vh] overflow-y-auto min-w-0">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className="absolute top-3.5 right-3.5 z-10 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+        >
+          <X size={18} />
+        </button>
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 min-w-0 space-y-4 pr-0 md:pr-2"
+        >
+          <div className="flex justify-between items-center pb-2 pr-8 border-b border-slate-100">
             <h2 className="text-lg font-bold text-slate-800">
               Edit Organisation & Branding
             </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-slate-400 hover:text-slate-600 md:hidden"
-            >
-              <X size={18} />
-            </button>
           </div>
 
           <div>
@@ -204,7 +219,6 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
             />
           </div>
 
-          {/* Subscription & Lifecycle Card */}
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
@@ -238,8 +252,11 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
                   onChange={(e) => updateSubscription("plan", e.target.value)}
                   className="w-full text-xs border border-slate-200 rounded-lg p-2 outline-none bg-white focus:border-blue-500"
                 >
-                  <option value="TRIAL">Trial</option>
-                  <option value="PREMIUM">Premium (Paid)</option>
+                  {PLAN_TIERS.map((tier) => (
+                    <option key={tier.value} value={tier.value}>
+                      {tier.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -261,11 +278,9 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-semibold text-slate-600">
-                  Expiration Date
-                </label>
-              </div>
+              <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                Expiration Date
+              </label>
               <input
                 type="date"
                 required
@@ -336,7 +351,6 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
             />
           </div>
 
-          {/* Contact Details Card */}
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-3">
             <h3 className="text-xs font-bold text-slate-800">
               Organisation Contact Details (for Chatbot)
@@ -397,7 +411,6 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
             </div>
           </div>
 
-          {/* Custom Lead / Quote Form Builder */}
           <LeadFormBuilder
             leadForm={formData.leadForm}
             onChange={(updatedForm) =>
@@ -428,7 +441,6 @@ export default function EditOrgModal({ org, onClose, onUpdated }) {
           </div>
         </form>
 
-        {/* Right Live Preview */}
         <div className="hidden md:flex flex-col items-center justify-center border-l border-slate-100 pl-8">
           <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-4">
             Live Preview

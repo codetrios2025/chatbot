@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { X, Plus, HelpCircle, Globe, Loader2 } from "lucide-react";
+import { X, Plus, HelpCircle, Globe, Loader2, Sparkles } from "lucide-react";
 import { adminApi } from "../api/client";
 
 export default function FAQModal({ org, onClose }) {
@@ -8,10 +8,14 @@ export default function FAQModal({ org, onClose }) {
   const [answer, setAnswer] = useState("");
   const [keywords, setKeywords] = useState("");
   const [loading, setLoading] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
 
-  // Auto-scrape URL state
   const [scrapeUrl, setScrapeUrl] = useState("");
   const [isScraping, setIsScraping] = useState(false);
+
+  const API_BASE =
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
+    "http://localhost:5000/api/v1";
 
   const fetchOrgFAQs = async () => {
     try {
@@ -26,7 +30,41 @@ export default function FAQModal({ org, onClose }) {
     fetchOrgFAQs();
   }, [org._id]);
 
-  // Handle Manual Q&A submission
+  const handleGenerateAiAnswer = async () => {
+    if (!question.trim()) {
+      alert("Enter a question first.");
+      return;
+    }
+    setGeneratingAi(true);
+    try {
+      const token = localStorage.getItem("adminToken");
+      const res = await fetch(
+        `${API_BASE}/admin/organizations/${org._id}/faqs/generate-answer`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ question: question.trim() }),
+        },
+      ).then((r) => r.json());
+
+      if (res.success) {
+        if (res.answer) setAnswer(res.answer);
+        if (Array.isArray(res.tags) && res.tags.length && !keywords.trim()) {
+          setKeywords(res.tags.join(", "));
+        }
+      } else {
+        alert(res.message || "Failed to generate AI answer.");
+      }
+    } catch {
+      alert("Network error while generating AI answer.");
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!question || !answer) return;
@@ -56,7 +94,6 @@ export default function FAQModal({ org, onClose }) {
     }
   };
 
-  // Handle Automatic Website Scraping & Training
   const handleScrapeWebsite = async (e) => {
     e.preventDefault();
     if (!scrapeUrl) return;
@@ -64,10 +101,6 @@ export default function FAQModal({ org, onClose }) {
     setIsScraping(true);
     try {
       const token = localStorage.getItem("adminToken");
-      const API_BASE =
-        (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-        "http://localhost:5000/api/v1";
-
       const res = await fetch(
         `${API_BASE}/admin/organizations/${org._id}/scrape`,
         {
@@ -78,17 +111,16 @@ export default function FAQModal({ org, onClose }) {
           },
           body: JSON.stringify({ websiteUrl: scrapeUrl, maxPages: 5 }),
         },
-      );
-      const data = await res.json();
+      ).then((r) => r.json());
 
-      if (data.success) {
-        alert(data.message || "Website indexed successfully!");
+      if (res.success) {
+        alert(res.message || "Website indexed successfully!");
         setScrapeUrl("");
-        fetchOrgFAQs(); // Refresh the list with newly generated FAQs
+        fetchOrgFAQs();
       } else {
-        alert(data.message || "Scraping failed");
+        alert(res.message || "Scraping failed");
       }
-    } catch (err) {
+    } catch {
       alert("Network error while running website scraper.");
     } finally {
       setIsScraping(false);
@@ -98,7 +130,6 @@ export default function FAQModal({ org, onClose }) {
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50">
       <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] p-3 sm:p-6 shadow-2xl flex flex-col">
-        {/* Header */}
         <div className="flex justify-between items-center pb-3 border-b border-slate-100">
           <div>
             <h3 className="text-base font-bold text-slate-800">
@@ -116,7 +147,6 @@ export default function FAQModal({ org, onClose }) {
           </button>
         </div>
 
-        {/* Website Auto-Train Bar */}
         <form
           onSubmit={handleScrapeWebsite}
           className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 mt-3 flex flex-wrap sm:flex-nowrap items-center gap-2"
@@ -135,12 +165,11 @@ export default function FAQModal({ org, onClose }) {
             disabled={isScraping}
             className="min-h-10 w-full sm:w-auto justify-center bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shrink-0 flex items-center gap-1.5 disabled:opacity-50"
           >
-            {isScraping ? <Loader2 size={13} className="animate-spin" /> : null}
+            {isScraping && <Loader2 size={13} className="animate-spin" />}
             {isScraping ? "Crawling..." : "Auto-Train"}
           </button>
         </form>
 
-        {/* Existing FAQ List */}
         <div className="flex-1 overflow-y-auto py-3 space-y-2.5">
           {faqs.length === 0 ? (
             <div className="text-center py-8 text-slate-400 text-xs">
@@ -157,36 +186,38 @@ export default function FAQModal({ org, onClose }) {
                   Q: {item.question}
                 </p>
                 <p className="text-slate-600 mt-1">A: {item.answer}</p>
-                {item.keywords?.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {item.keywords.map((kw, i) => (
-                      <span
-                        key={i}
-                        className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md font-medium"
-                      >
-                        #{kw}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
             ))
           )}
         </div>
 
-        {/* Manual Add FAQ form */}
         <form
           onSubmit={handleSubmit}
           className="border-t border-slate-100 pt-3 space-y-2.5"
         >
-          <input
-            type="text"
-            required
-            placeholder="User Query (e.g. What is your return window?)"
-            className="w-full text-xs border border-slate-200 rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-blue-500"
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-          />
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              required
+              placeholder="User Query (e.g. What is your return window?)"
+              className="flex-1 text-xs border border-slate-200 rounded-lg p-2.5 outline-none focus:ring-1 focus:ring-blue-500"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={handleGenerateAiAnswer}
+              disabled={generatingAi}
+              className="inline-flex items-center gap-1 px-3 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 disabled:opacity-50"
+            >
+              {generatingAi ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <Sparkles size={13} />
+              )}
+              <span>{generatingAi ? "Drafting..." : "AI Answer"}</span>
+            </button>
+          </div>
           <textarea
             required
             rows={2}

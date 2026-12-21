@@ -14,6 +14,7 @@ import CreateOrgModal from "../components/CreateOrgModal";
 import EditOrgModal from "../components/EditOrgModal";
 import EmbedCodeModal from "../components/EmbedCodeModal";
 import PaymentModal from "../components/PaymentModal";
+import PlanModal from "../components/PlanModal";
 import OrgEnquiriesModal from "../components/OrgEnquiriesModal";
 
 export default function DashboardPage() {
@@ -30,17 +31,14 @@ export default function DashboardPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingOrg, setEditingOrg] = useState(null);
   const [paymentOrg, setPaymentOrg] = useState(null);
+  const [planOrg, setPlanOrg] = useState(null);
   const [enquiriesOrg, setEnquiriesOrg] = useState(null);
   const [embedModalSnippet, setEmbedModalSnippet] = useState(null);
-
-  // Toast State
-  const [toast, setToast] = useState(null); // { type: 'success' | 'error', message: '' }
+  const [toast, setToast] = useState(null);
 
   const showToast = (type, message) => {
     setToast({ type, message });
-    setTimeout(() => {
-      setToast(null);
-    }, 3500);
+    setTimeout(() => setToast(null), 3500);
   };
 
   const activeCount = organizations.filter(
@@ -59,9 +57,7 @@ export default function DashboardPage() {
   };
 
   const handleUpdated = (updatedOrg) => {
-    if (updateOrgInState) {
-      updateOrgInState(updatedOrg);
-    }
+    if (updateOrgInState) updateOrgInState(updatedOrg);
     setEditingOrg(null);
     reload();
     showToast(
@@ -82,37 +78,51 @@ export default function DashboardPage() {
     }
   };
 
+  const handleSavePlan = async (orgId, payload) => {
+    const token = localStorage.getItem("adminToken");
+    const API_BASE =
+      (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
+      "http://localhost:5000/api/v1";
+    const res = await fetch(`${API_BASE}/admin/organizations/${orgId}/plan`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || "Failed to update subscription plan.");
+    }
+    reload();
+    showToast("success", data.message || "Subscription plan updated!");
+  };
+
   const handleOpenSnippet = (org) => {
     const origin = window.location.origin
       .replace(":5174", ":5000")
       .replace(":5173", ":5000")
       .replace(":3000", ":5000");
-    const snippet = `<script src="${origin}/widget.js" data-api-key="${org.apiKey}" async></script>`;
-    setEmbedModalSnippet(snippet);
+    setEmbedModalSnippet(
+      `<script src="${origin}/widget.js" data-api-key="${org.apiKey}" async></script>`,
+    );
   };
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-50 flex flex-col font-sans relative">
-      {/* Floating Toast Notification */}
       {toast && (
-        <div className="fixed top-3 right-3 left-3 sm:left-auto sm:top-5 sm:right-5 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
+        <div className="fixed top-3 right-3 left-3 sm:left-auto sm:top-5 sm:right-5 z-50">
           <div
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold break-words ${
-              toast.type === "success"
-                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                : "bg-rose-50 border-rose-200 text-rose-800"
-            }`}
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${toast.type === "success" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-rose-50 border-rose-200 text-rose-800"}`}
           >
             {toast.type === "success" ? (
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+              <CheckCircle2 size={16} />
             ) : (
-              <AlertCircle size={16} className="text-rose-600 shrink-0" />
+              <AlertCircle size={16} />
             )}
             <span>{toast.message}</span>
-            <button
-              onClick={() => setToast(null)}
-              className="ml-2 text-slate-400 hover:text-slate-600"
-            >
+            <button onClick={() => setToast(null)}>
               <X size={14} />
             </button>
           </div>
@@ -121,9 +131,8 @@ export default function DashboardPage() {
 
       <Navbar onOpenCreate={() => setShowCreateModal(true)} />
 
-      <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 space-y-3 sm:space-y-4 lg:space-y-6">
-        {/* Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
+      <main className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <StatsCard
             label="Total Tenants"
             value={organizations.length}
@@ -153,9 +162,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Table */}
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-12 text-center text-slate-400 text-sm">
+          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400 text-sm">
             Fetching organizations...
           </div>
         ) : (
@@ -164,7 +172,9 @@ export default function DashboardPage() {
             onToggleStatus={handleToggleStatus}
             onGetCode={handleOpenSnippet}
             onEditOrg={(org) => setEditingOrg(org)}
+            onOpenPlan={(org) => setPlanOrg(org)}
             onOpenPayment={(org) => setPaymentOrg(org)}
+            onSavePlan={handleSavePlan}
             onOpenEnquiries={(org) => setEnquiriesOrg(org)}
             onReload={reload}
             showToast={showToast}
@@ -172,14 +182,12 @@ export default function DashboardPage() {
         )}
       </main>
 
-      {/* Modals */}
       {showCreateModal && (
         <CreateOrgModal
           onClose={() => setShowCreateModal(false)}
           onCreated={handleCreated}
         />
       )}
-
       {editingOrg && (
         <EditOrgModal
           org={editingOrg}
@@ -187,7 +195,14 @@ export default function DashboardPage() {
           onUpdated={handleUpdated}
         />
       )}
-
+      {planOrg && (
+        <PlanModal
+          isOpen={Boolean(planOrg)}
+          onClose={() => setPlanOrg(null)}
+          organization={planOrg}
+          onSavePlan={handleSavePlan}
+        />
+      )}
       {paymentOrg && (
         <PaymentModal
           org={paymentOrg}
@@ -198,7 +213,6 @@ export default function DashboardPage() {
           }}
         />
       )}
-
       {enquiriesOrg && (
         <OrgEnquiriesModal
           org={enquiriesOrg}
@@ -206,7 +220,6 @@ export default function DashboardPage() {
           showToast={showToast}
         />
       )}
-
       {embedModalSnippet && (
         <EmbedCodeModal
           snippet={embedModalSnippet}

@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const tenantController = require("../controllers/tenantController");
 const adminController = require("../controllers/adminController");
+const faqAiController = require("../controllers/faqAiController");
 const { protectTenant } = require("../middlewares/authMiddleware");
 
 router.post("/login", tenantController.loginTenant);
@@ -19,7 +20,11 @@ router.get("/faqs", (req, res, next) => {
 });
 router.post("/faqs", (req, res, next) => {
   req.params.id = req.user.orgId;
-  adminController.createFAQ(req, res, next);
+  adminController.addOrganizationFAQ(req, res, next);
+});
+router.post("/faqs/generate-answer", (req, res, next) => {
+  req.params.id = req.user.orgId || req.user.organizationId || req.user._id;
+  faqAiController.generateFaqAnswer(req, res, next);
 });
 router.put("/faqs/:faqId", (req, res, next) => {
   req.params.id = req.user.orgId;

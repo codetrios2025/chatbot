@@ -4,6 +4,43 @@ import WidgetPreview from "./WidgetPreview";
 import LeadFormBuilder, { DEFAULT_LEAD_FORM } from "./LeadFormBuilder";
 import { adminApi } from "../api/client";
 
+const PLAN_TIERS = [
+  { value: "TRIAL", label: "Trial (1 site)" },
+  { value: "STARTER", label: "Starter (1 site)" },
+  { value: "GROWTH", label: "Growth (up to 3 sites)" },
+  { value: "PRO", label: "Pro (up to 10 sites)" },
+  { value: "PREMIUM", label: "Premium (up to 10 sites)" },
+  { value: "ENTERPRISE", label: "Enterprise (up to 25 sites)" },
+];
+
+const DURATION_OPTIONS = [
+  { key: "trial", plan: "TRIAL", days: 7, label: "7 Days Trial (5 AI drafts)" },
+  {
+    key: "monthly",
+    plan: "STARTER",
+    days: 30,
+    label: "1 Month / 30 Days (10 AI drafts)",
+  },
+  {
+    key: "quarterly",
+    plan: "GROWTH",
+    days: 90,
+    label: "3 Months / 90 Days (20 AI drafts)",
+  },
+  {
+    key: "half-yearly",
+    plan: "GROWTH",
+    days: 180,
+    label: "6 Months / 180 Days (30 AI drafts)",
+  },
+  {
+    key: "annual",
+    plan: "PRO",
+    days: 365,
+    label: "1 Year / 365 Days (50 AI drafts)",
+  },
+];
+
 export default function CreateOrgModal({ onClose, onCreated }) {
   const [formData, setFormData] = useState({
     name: "",
@@ -25,6 +62,7 @@ export default function CreateOrgModal({ onClose, onCreated }) {
     leadForm: DEFAULT_LEAD_FORM,
     subscription: {
       plan: "TRIAL",
+      billingCycle: "trial",
       durationDays: 7,
     },
   });
@@ -45,24 +83,39 @@ export default function CreateOrgModal({ onClose, onCreated }) {
   };
 
   const handlePlanChange = (plan) => {
+    const isTrial = plan === "TRIAL";
     setFormData((prev) => ({
       ...prev,
       subscription: {
         plan,
-        durationDays: plan === "TRIAL" ? 7 : 30,
+        billingCycle: isTrial ? "trial" : "monthly",
+        durationDays: isTrial ? 7 : 30,
       },
     }));
   };
 
-  const handleDurationChange = (durationDays) => {
+  const handleCycleChange = (cycleKey) => {
+    const opt =
+      DURATION_OPTIONS.find((d) => d.key === cycleKey) || DURATION_OPTIONS[0];
     setFormData((prev) => ({
       ...prev,
       subscription: {
-        ...prev.subscription,
-        durationDays: Number(durationDays),
+        plan:
+          opt.key === "trial"
+            ? "TRIAL"
+            : prev.subscription.plan === "TRIAL"
+              ? "STARTER"
+              : prev.subscription.plan,
+        billingCycle: opt.key,
+        durationDays: opt.days,
       },
     }));
   };
+
+  const activeDurationOpt =
+    DURATION_OPTIONS.find(
+      (d) => d.key === formData.subscription.billingCycle,
+    ) || DURATION_OPTIONS[0];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -85,6 +138,7 @@ export default function CreateOrgModal({ onClose, onCreated }) {
       leadForm: formData.leadForm,
       subscription: {
         plan: formData.subscription.plan,
+        billingCycle: formData.subscription.billingCycle,
         durationDays: Number(formData.subscription.durationDays),
       },
     };
@@ -103,20 +157,24 @@ export default function CreateOrgModal({ onClose, onCreated }) {
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-4xl w-full p-3 sm:p-4 lg:p-6 shadow-2xl flex flex-col md:flex-row gap-4 sm:gap-6 lg:gap-8 max-h-[90vh] overflow-y-auto min-w-0">
-        {/* Left Form */}
-        <form onSubmit={handleSubmit} className="flex-1 min-w-0 space-y-4">
-          <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+      <div className="relative bg-white rounded-2xl max-w-4xl w-full p-3 sm:p-4 lg:p-6 shadow-2xl flex flex-col md:flex-row gap-4 sm:gap-6 lg:gap-8 max-h-[90vh] overflow-y-auto min-w-0">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className="absolute top-3.5 right-3.5 z-10 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+        >
+          <X size={18} />
+        </button>
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 min-w-0 space-y-4 pr-0 md:pr-2"
+        >
+          <div className="flex justify-between items-center pb-2 pr-8 border-b border-slate-100">
             <h2 className="text-lg font-bold text-slate-800">
               Register New Organisation
             </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-slate-400 hover:text-slate-600 md:hidden"
-            >
-              <X size={18} />
-            </button>
           </div>
 
           <div>
@@ -166,12 +224,11 @@ export default function CreateOrgModal({ onClose, onCreated }) {
             />
           </div>
 
-          {/* Initial Subscription Tier Selection */}
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                 <ShieldCheck size={15} className="text-blue-600" />
-                <span>Subscription Plan</span>
+                <span>Subscription Plan & AI Draft Quota</span>
               </div>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
@@ -180,9 +237,7 @@ export default function CreateOrgModal({ onClose, onCreated }) {
                     : "bg-emerald-100 text-emerald-800"
                 }`}
               >
-                {formData.subscription.plan === "TRIAL"
-                  ? `${formData.subscription.durationDays}-Day Free Trial`
-                  : `Premium (${formData.subscription.durationDays} Days)`}
+                {activeDurationOpt.label}
               </span>
             </div>
 
@@ -196,33 +251,28 @@ export default function CreateOrgModal({ onClose, onCreated }) {
                   onChange={(e) => handlePlanChange(e.target.value)}
                   className="w-full text-xs border border-slate-200 rounded-lg p-2 outline-none bg-white focus:border-blue-500"
                 >
-                  <option value="TRIAL">Trial</option>
-                  <option value="PREMIUM">Premium (Paid)</option>
+                  {PLAN_TIERS.map((tier) => (
+                    <option key={tier.value} value={tier.value}>
+                      {tier.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
-                  Initial Duration
+                  Billing Duration
                 </label>
                 <select
-                  value={formData.subscription.durationDays}
-                  onChange={(e) => handleDurationChange(e.target.value)}
+                  value={formData.subscription.billingCycle}
+                  onChange={(e) => handleCycleChange(e.target.value)}
                   className="w-full text-xs border border-slate-200 rounded-lg p-2 outline-none bg-white focus:border-blue-500"
                 >
-                  {formData.subscription.plan === "TRIAL" ? (
-                    <>
-                      <option value="7">7 Days (Standard Trial)</option>
-                      <option value="14">14 Days (Extended Trial)</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="30">1 Month (30 Days)</option>
-                      <option value="90">3 Months (90 Days)</option>
-                      <option value="180">6 Months (180 Days)</option>
-                      <option value="365">1 Year (365 Days)</option>
-                    </>
-                  )}
+                  {DURATION_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -346,7 +396,6 @@ export default function CreateOrgModal({ onClose, onCreated }) {
             </div>
           </div>
 
-          {/* Custom Lead / Quote Form Builder */}
           <LeadFormBuilder
             leadForm={formData.leadForm}
             onChange={(updatedForm) =>
@@ -382,7 +431,6 @@ export default function CreateOrgModal({ onClose, onCreated }) {
           </div>
         </form>
 
-        {/* Right Preview */}
         <div className="hidden md:flex flex-col items-center justify-center border-l border-slate-100 pl-8">
           <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-4">
             Live Preview
